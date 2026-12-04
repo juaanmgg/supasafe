@@ -1009,3 +1009,100 @@ describe('SUPA-002 schema dumps written by pg_dump', () => {
     expect(tablesWithoutRls({ ...MIGRATION, [path]: sql })).toEqual([`public.themes ${M1}:1`]);
   });
 });
+
+describe('SUPA-002 Drizzle migrations on the Supabase database', () => {
+  const D0 = 'drizzle/0000_init.sql';
+  const D1 = 'drizzle/migrations/0001_more.sql';
+  const AUTH_FK = 'user_id uuid references auth.users(id)';
+
+  it('reports a Drizzle table without RLS when the migrations use Supabase auth', () => {
+    expect(
+      tablesWithoutRls({
+        [D0]: `create table public.notes (id int, ${AUTH_FK});`,
+      }),
+    ).toEqual([`public.notes ${D0}:1`]);
+  });
+
+  it('understands what Drizzle Kit writes: quoted names and statement breakpoints', () => {
+    const sql =
+      'CREATE TABLE "orders" (\n\t"id" uuid PRIMARY KEY,\n\t"user_id" uuid REFERENCES "auth"."users"("id")\n);\n' +
+      '--> statement-breakpoint\nCREATE TABLE "items" ("id" uuid PRIMARY KEY);\n' +
+      '--> statement-breakpoint\nALTER TABLE "orders" ENABLE ROW LEVEL SECURITY;';
+    expect(tablesWithoutRls({ [D1]: sql })).toEqual([`public.items ${D1}:6`]);
+  });
+
+  it('does not report Drizzle tables with RLS enabled', () => {
+    expect(
+      tablesWithoutRls({
+        [D0]: 'create table public.a (id int);\nalter table public.a enable row level security;',
+      }),
+    ).toEqual([]);
+  });
+
+  it('counts Drizzle migrations that create a table listed in the generated types', () => {
+    expect(
+      tablesWithoutRls({
+        [TYPES]: generatedTypes(['posts']),
+        [D0]: 'create table posts (id int);',
+      }),
+    ).toEqual([`public.posts ${D0}:1`]);
+  });
+
+  it('ignores Drizzle migrations with nothing that ties them to Supabase', () => {
+    expect(tablesWithoutRls({ [D0]: 'create table posts (id int);' })).toEqual([]);
+    expect(
+      tablesWithoutRls({
+        [TYPES]: generatedTypes(['profiles']),
+        [D0]: 'create table posts (id int);',
+      }),
+    ).toEqual([]);
+  });
+
+  it('a mention of auth in a comment does not tie them to Supabase', () => {
+    expect(tablesWithoutRls({ [D0]: '-- like auth.users\ncreate table posts (id int);' })).toEqual(
+      [],
+    );
+  });
+
+  it('accepts RLS enabled in the other history, whatever the order', () => {
+    // Created in a Supabase migration, protected by Drizzle.
+    expect(
+      tablesWithoutRls({
+        [M1]: 'create table public.a (id int);',
+        [D0]: 'alter table public.a enable row level security;',
+      }),
+    ).toEqual([]);
+    // Created by Drizzle, protected in a Supabase migration.
+    expect(
+      tablesWithoutRls({
+        [M1]: 'alter table public.b enable row level security;',
+        [D0]: `create table public.b (id int, ${AUTH_FK});`,
+      }),
+    ).toEqual([]);
+  });
+
+  it('Drizzle tables are no longer listed as outside the migrations', () => {
+    const res = runRule(supa002, {
+      ...BROWSER_CLIENT,
+      [TYPES]: generatedTypes(['profiles', 'orders']),
+      [M1]: 'create table profiles (id int);\nalter table profiles enable row level security;',
+      [D0]: 'create table orders (id int);\nalter table orders enable row level security;',
+    });
+    expect(res.findings).toEqual([]);
+    expect(res.coverage ?? []).toEqual([]);
+  });
+
+  it('with only Drizzle migrations there is no "no migrations" warning', () => {
+    const res = runRule(supa002, {
+      ...BROWSER_CLIENT,
+      [D0]: 'create table a (id int);\nalter table a enable row level security;',
+    });
+    expect(res.coverage ?? []).toEqual([]);
+  });
+
+  it('ignores Drizzle snapshots, tests and backups', () => {
+    for (const path of ['drizzle/tests/0000.sql', 'drizzle_backup/0000.sql']) {
+      expect(tablesWithoutRls({ [path]: `create table t (id int, ${AUTH_FK});` })).toEqual([]);
+    }
+  });
+});

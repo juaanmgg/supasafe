@@ -21,6 +21,11 @@ const SCHEMA_DUMP = /^(?:supabase_export[^/]*|schema(?:[_-]only)?)\.sql$/i;
 const ROOT_SQL = /^[^/]+\.sql$/i;
 /** What pg_dump writes at the top; "supabase db dump" keeps only the second one. */
 const PG_DUMP = /^-- PostgreSQL database dump|\bpg_catalog\.set_config\('search_path'/m;
+/** Drizzle Kit migrations (drizzle/, drizzle/migrations/...). Some projects use them on Supabase. */
+const DRIZZLE_SQL = /(?:^|\/)drizzle\/(?:[^/]+\/)*[^/]+\.sql$/;
+/** What only a Supabase database has: its auth schema, or RLS (which only matters there). */
+const SUPABASE_ONLY =
+  /(?<![\w$])"?auth"?\s*\.\s*(?:uid\s*\(|jwt\s*\(|"?users\b)|\brow\s+level\s+security\b/i;
 
 /** Other tools' migrations (prisma/migrations, db/migrations...) belong to other databases. */
 export const isMigration = (path: string) =>
@@ -29,13 +34,14 @@ export const isMigration = (path: string) =>
   !NOT_A_MIGRATION.test(path) &&
   !BACKUP_DIR.test(path);
 
-type Source = 'migration' | 'loose' | 'dump';
+type Source = 'migration' | 'loose' | 'dump' | 'drizzle';
 
 function sourceOf({ path, content }: SourceFile): Source | undefined {
   if (!path.endsWith('.sql') || BACKUP_DIR.test(path) || NOT_A_MIGRATION.test(path))
     return undefined;
   if (isMigration(path)) return 'migration';
   if (LOOSE_SQL.test(path)) return 'loose';
+  if (DRIZZLE_SQL.test(path)) return 'drizzle';
   if (SCHEMA_DUMP.test(path) || (ROOT_SQL.test(path) && PG_DUMP.test(content))) return 'dump';
   return undefined;
 }
@@ -142,14 +148,20 @@ interface Replay {
   everCreated: Set<string>;
 }
 
-function replay(migrations: SourceFile[], loose: SourceFile[]): Replay {
+function replay(migrations: SourceFile[], loose: SourceFile[], other: SourceFile[] = []): Replay {
   const tables = new Map<string, TableState>();
   const everCreated = new Set<string>();
-  // Migrations run in file-name order (they are prefixed with a timestamp). Loose files are run
-  // by hand, if at all, so they go after them.
+  // Migrations run in file-name order (they are prefixed with a timestamp). Another tool's
+  // migrations on the same database (Drizzle) are a second history, in its own order. Loose files
+  // are run by hand, if at all, so they go last.
   const byPath = (a: SourceFile, b: SourceFile) => a.path.localeCompare(b.path);
-  const ordered = [...[...migrations].sort(byPath), ...[...loose].sort(byPath)];
+  const ordered = [
+    ...[...migrations].sort(byPath),
+    ...[...other].sort(byPath),
+    ...[...loose].sort(byPath),
+  ];
   const looseFiles = new Set(loose.map((f) => f.path));
+  const otherFiles = new Set(other.map((f) => f.path));
   // RLS changed on a table no migration has created yet: it was created outside the migrations
   // (e.g. in the dashboard). A later "create table if not exists" of it changes nothing.
   const rlsBeforeCreate = new Map<string, boolean>();
@@ -159,6 +171,9 @@ function replay(migrations: SourceFile[], loose: SourceFile[]): Replay {
 
   for (const file of ordered) {
     const isLoose = looseFiles.has(file.path);
+    // How the two histories interleave is unknown: RLS enabled in one of them before the other
+    // creates the table may well have run after it. Give the table the benefit of the doubt.
+    const isOther = otherFiles.has(file.path);
     for (const e of eventsOf(file)) {
       const t = tables.get(e.key);
       if (e.kind === 'create') {
@@ -170,8 +185,8 @@ function replay(migrations: SourceFile[], loose: SourceFile[]): Replay {
             file: e.file,
             line: e.line,
             // A plain "create table" makes a new table, which starts without RLS.
-            rls: e.ifNotExists && rlsBeforeCreate.get(e.key) === true,
-            disabled: e.ifNotExists && rlsBeforeCreate.get(e.key) === false,
+            rls: (e.ifNotExists || isOther) && rlsBeforeCreate.get(e.key) === true,
+            disabled: (e.ifNotExists || isOther) && rlsBeforeCreate.get(e.key) === false,
           });
           rlsBeforeCreate.delete(e.key);
         }
@@ -360,6 +375,24 @@ function withAutoRlsNote(explain: string, fs: Finding[], lang: 'en' | 'es'): str
   return tables.length === 0 ? explain : `${explain}\n${tables.join(', ')}: ${AUTO_RLS_NOTE[lang]}`;
 }
 
+/**
+ * Drizzle migrations count only when they run on the Supabase database: they use its auth schema
+ * or RLS, or create a table that the types generated from that database list. Otherwise they may
+ * belong to another Postgres database, where RLS does not matter.
+ */
+function drizzleOnSupabase(drizzle: SourceFile[], allFiles: SourceFile[]): SourceFile[] {
+  if (drizzle.length === 0) return [];
+  if (drizzle.some((f) => SUPABASE_ONLY.test(prepareSql(f.content).text))) return drizzle;
+  const generated = new Set(
+    allFiles
+      .filter((f) => isGeneratedTypes(f.path))
+      .flatMap((f) => tablesInGeneratedTypes(f.content))
+      .map((t) => `public.${t}`),
+  );
+  const creates = drizzle.flatMap(eventsOf).filter((e) => e.kind === 'create');
+  return creates.some((e) => generated.has(e.key)) ? drizzle : [];
+}
+
 export const supa002: Rule = {
   id: ID,
   severity: 'high', // loose SQL files in supabase/: medium; with a trigger that enables RLS: low
@@ -371,13 +404,14 @@ export const supa002: Rule = {
     if (!usesSupabaseInBrowser(allFiles)) return { findings: [] };
     const of = (src: Source) => files.filter((f) => sourceOf(f) === src);
     const migrations = of('migration');
-    const state = replay(migrations, of('loose'));
+    const drizzle = drizzleOnSupabase(of('drizzle'), allFiles);
+    const state = replay(migrations, of('loose'), drizzle);
     const verified = rlsInDumps(of('dump'));
     const autoRls = hasRlsEventTrigger(
       allFiles.filter((f) => f.path.endsWith('.sql') && !NOT_A_MIGRATION.test(f.path)),
     );
     const findings = findingsOf(state, verified, autoRls);
-    if (migrations.length === 0) {
+    if (migrations.length === 0 && drizzle.length === 0) {
       return { findings, coverage: [{ ruleId: ID, key: 'no-sql-migrations' }] };
     }
     const outside = tablesOutsideMigrations(allFiles, state, verified);

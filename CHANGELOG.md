@@ -6,6 +6,13 @@ All notable changes to supasafe are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **SUPA-002** also reads Drizzle migrations (`drizzle/**/*.sql`) when they run on the Supabase
+  database: they use its `auth` schema or RLS, or create a table listed in the generated
+  `types.ts`. Their tables are checked for RLS instead of being listed as outside the migrations.
+  RLS enabled in either history counts, since their order is unknown.
+
 ### Changed
 
 - **SUPA-002** reports a table as low, with an explanation, when the repository has an event trigger
