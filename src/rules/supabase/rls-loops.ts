@@ -108,6 +108,9 @@ const ALTER_FORMAT =
   /^\s*alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(?:(public)\.|(%I)\.)?%I\s+(enable|disable)\s+row\s+level\s+security\s*;?\s*$/i;
 const EXECUTE_FORMAT = /\bexecute\s+format\s*\(\s*('(?:[^']|'')*')\s*,([^;]*)\)\s*;/gi;
 
+/** Placeholders of format() that take an argument (%I, %s, %L), not "%%". */
+const placeholders = (fmt: string) => fmt.replace(/%%/g, '').match(/%[IsL]/g)?.length ?? 0;
+
 /** Resolves one argument of format() to a value per iteration, or undefined if unknown. */
 type Resolve = (arg: string) => string[] | undefined;
 
@@ -120,24 +123,36 @@ function loopEvents(b: string, start: number, end: number, base: number, resolve
     const thens = before.match(/\bthen\b/gi)?.length ?? 0;
     const endIfs = before.match(/\bend\s+if\b/gi)?.length ?? 0;
     if (thens > endIfs) continue;
-    const f = ALTER_FORMAT.exec(unquote(m[1]!));
+    const fmt = unquote(m[1]!);
     const args = splitArgs(m[2]!);
-    if (!f || !args) continue;
-    const schemaArg = f[2] ? args[0] : undefined;
-    const tableArg = f[2] ? args[1] : args[0];
-    if (args.length !== (f[2] ? 2 : 1) || !tableArg) continue;
-    const tables = resolve(tableArg);
-    if (!tables) continue;
-    const schemas = schemaArg === undefined ? undefined : resolveSchema(schemaArg, tables, resolve);
-    if (schemaArg !== undefined && (!schemas || schemas.length !== tables.length)) continue;
-    tables.forEach((table, k) => {
-      const schema = f[1] ? 'public' : (schemas?.[k] ?? 'public');
-      events.push({
-        key: `${schema}.${table}`,
-        enabled: f[3]!.toLowerCase() === 'enable',
-        index: base + start + m.index,
+    // Positional placeholders (%1$I) or a different number of arguments: not understood.
+    if (!args || /%\d+\$/.test(fmt) || placeholders(fmt) !== args.length) continue;
+    // The string may hold several statements ("grant ...; alter table ..."): each one takes the
+    // arguments of its own placeholders, in order.
+    let offset = 0;
+    for (const stmt of fmt.split(';')) {
+      const count = placeholders(stmt);
+      const stmtArgs = args.slice(offset, offset + count);
+      offset += count;
+      const f = ALTER_FORMAT.exec(stmt);
+      if (!f) continue;
+      const schemaArg = f[2] ? stmtArgs[0] : undefined;
+      const tableArg = f[2] ? stmtArgs[1] : stmtArgs[0];
+      if (stmtArgs.length !== (f[2] ? 2 : 1) || !tableArg) continue;
+      const tables = resolve(tableArg);
+      if (!tables) continue;
+      const schemas =
+        schemaArg === undefined ? undefined : resolveSchema(schemaArg, tables, resolve);
+      if (schemaArg !== undefined && (!schemas || schemas.length !== tables.length)) continue;
+      tables.forEach((table, k) => {
+        const schema = f[1] ? 'public' : (schemas?.[k] ?? 'public');
+        events.push({
+          key: `${schema}.${table}`,
+          enabled: f[3]!.toLowerCase() === 'enable',
+          index: base + start + m.index,
+        });
       });
-    });
+    }
   }
   return events;
 }

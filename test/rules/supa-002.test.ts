@@ -681,6 +681,33 @@ describe('SUPA-002 RLS enabled in a loop of a DO block', () => {
     expect(tablesWithoutRls({ [M1]: tables, [M2]: loop })).toEqual([]);
   });
 
+  it('accepts the alter table among other statements in the same format string', () => {
+    const sql =
+      tables +
+      `do $$ declare t text; begin foreach t in array array['alpha', 'beta'] loop\n` +
+      `  execute format('grant select on public.%I to authenticated; grant all on public.%I to service_role; ` +
+      `alter table public.%I enable row level security;', t, t, t);\nend loop; end $$;`;
+    expect(tablesWithoutRls({ [M1]: sql })).toEqual([`public.gamma ${M1}:3`]);
+  });
+
+  it('gives each statement of the format string its own arguments', () => {
+    // The alter table takes the second argument, which is not the loop variable.
+    const sql =
+      tables +
+      `do $$ declare t text; u text := 'beta'; begin foreach t in array array['alpha'] loop\n` +
+      `  execute format('grant select on public.%I to anon; alter table public.%I enable row level security', t, u);\n` +
+      `end loop; end $$;`;
+    expect(tablesWithoutRls({ [M1]: sql })).toHaveLength(3);
+    // Fewer arguments than placeholders, or positional ones: not understood.
+    for (const exec of [
+      `execute format('grant select on public.%I to anon; alter table public.%I enable row level security', t);`,
+      `execute format('alter table public.%1$I enable row level security; grant select on public.%1$I to anon', t);`,
+    ]) {
+      const loop = `do $$ declare t text; begin foreach t in array array['alpha'] loop ${exec} end loop; end $$;`;
+      expect(tablesWithoutRls({ [M1]: tables + loop }), exec).toHaveLength(3);
+    }
+  });
+
   it('keeps reporting a table that is not in the list', () => {
     const sql =
       tables +
