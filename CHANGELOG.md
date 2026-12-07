@@ -12,6 +12,14 @@ All notable changes to supasafe are documented here. The format follows
   database: they use its `auth` schema or RLS, or create a table listed in the generated
   `types.ts`. Their tables are checked for RLS instead of being listed as outside the migrations.
   RLS enabled in either history counts, since their order is unknown.
+- **SUPA-002**: when it cannot verify RLS (no migrations, or tables created outside them), the
+  warning comes with a read-only SQL query to paste into the Supabase SQL editor. It lists every
+  table of the `public` schema with whether RLS is on, its number of policies, and a plain-language
+  verdict (RLS off, a policy open to everyone, no policies, OK). The query is in the terminal
+  output, in `coverage[].check` of the JSON and as Markdown in the SARIF notification. It is still a
+  warning, not a finding: the score does not change.
+- **SUPA-002**: the "no SQL migrations" warning also lists the tables found in the generated
+  `src/integrations/supabase/types.ts`.
 
 ### Changed
 

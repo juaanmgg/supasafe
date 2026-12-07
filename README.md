@@ -134,7 +134,7 @@ What supasafe adds:
 - **Depth on Supabase:** tables without Row Level Security in your migrations, the `service_role`
   key anywhere it is written (including SQL cron jobs that call your Edge Functions), and a
   comparison with `src/integrations/supabase/types.ts` that tells you which tables it could not
-  verify.
+  verify, with a read-only query to paste into the Supabase SQL editor that checks them for you.
 - **Precision measured by hand on real apps:** findings are reviewed by hand on random samples
   from real apps and published per rule with a confidence interval, together with the rules that
   are not measured yet (see [Measured on real apps](#measured-on-real-apps)).
@@ -176,7 +176,7 @@ To report a security problem privately, see [SECURITY.md](SECURITY.md).
 
 **SUPA-001** (critical / medium / low): The Supabase `service_role` (admin) key exposed: hardcoded (JWT or `sb_secret_`) in any file of the repository, including Edge Functions, server code, SQL and committed `.env` files; read from public env vars such as `import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY` in browser code; or stored in a `VITE_`/`NEXT_PUBLIC_` variable, even in a gitignored `.env`, since the build publishes those. Medium in tests and docs. Low in a `.env` file that git does not track and without a public prefix: the key is where it should be, it just must never be committed. Only JWTs issued by Supabase count (`iss` = `supabase`, a project `ref` and a full-length signature): made-up test tokens and the public local-development key (`supabase-demo`) are ignored.
 
-**SUPA-002** (high / medium): Tables in your Supabase migrations (`supabase/migrations/`, `supabase/schema.sql`, `supabase/schemas/`) that are created without `enable row level security` (or have it disabled later). Loose `.sql` files right in `supabase/` (e.g. `RUN_ME.sql`) are medium, since they may never have been run; a schema dump in the root (`supabase_export*.sql`, `schema.sql`) that enables RLS on a table clears it. Other SQL (Prisma migrations, rollbacks, tests, `*backup*` folders) is not read. Reported as _probable_, since RLS can also be enabled from the Supabase dashboard. Only checked when your browser code uses the Supabase SDK; warns when there are no migrations to check, and lists the tables in `src/integrations/supabase/types.ts` that no migration creates.
+**SUPA-002** (high / medium): Tables in your Supabase migrations (`supabase/migrations/`, `supabase/schema.sql`, `supabase/schemas/`) that are created without `enable row level security` (or have it disabled later). Loose `.sql` files right in `supabase/` (e.g. `RUN_ME.sql`) are medium, since they may never have been run; a schema dump in the root (`supabase_export*.sql`, `schema.sql`) that enables RLS on a table clears it. Other SQL (Prisma migrations, rollbacks, tests, `*backup*` folders) is not read. Reported as _probable_, since RLS can also be enabled from the Supabase dashboard. Only checked when your browser code uses the Supabase SDK; warns when there are no migrations to check, and lists the tables in `src/integrations/supabase/types.ts` that no migration creates. For those tables it prints a read-only SQL query for the Supabase SQL editor that shows, for every table of the `public` schema, whether RLS is on, how many policies it has and what that means in plain words. These warnings never lower the score.
 
 More rules are planned: Firebase rules open to everyone, source maps in production builds,
 dangerous code such as `eval`, and an opt-in `--online` check of your dependencies against
