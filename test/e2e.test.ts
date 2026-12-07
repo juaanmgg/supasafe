@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { EXIT_FINDINGS, EXIT_OK, run, type Io } from '../src/run.js';
+import { rlsCheckSql } from '../src/rules/supabase/rls-check-sql.js';
 import { makeProject } from './helpers/tmp-project.js';
 
 const VULNERABLE = 'test/fixtures/vulnerable-vite-supabase';
@@ -161,6 +162,7 @@ describe('Supabase project without migrations', () => {
         key: 'no-sql-migrations',
         message:
           'RLS not verified: no SQL migrations found in supabase/migrations, check the Supabase dashboard',
+        check: rlsCheckSql('en'),
       },
     ]);
 
@@ -171,6 +173,12 @@ describe('Supabase project without migrations', () => {
     expect(scoreLine).toBeGreaterThan(-1);
     expect(warning).toBeGreaterThan(scoreLine);
     expect(out.indexOf('Not verified')).toBeLessThan(out.indexOf('No problems found'));
+    // The SQL check comes right after the warning, line by line so it can be copied as-is.
+    const sql = out.indexOf('Check it yourself (copy and run this, it changes nothing):');
+    expect(sql).toBeGreaterThan(warning);
+    expect(sql).toBeLessThan(out.indexOf('No problems found'));
+    for (const line of rlsCheckSql('en').split('\n')) expect(out).toContain(`      ${line}\n`);
+    expect(out.split('select table_name').length).toBe(2);
   });
 });
 
@@ -200,11 +208,15 @@ describe('Lovable project with tables created outside the migrations', () => {
         message:
           'No puedo verificar el RLS de estas tablas porque se crearon fuera de las migraciones ' +
           '(están en src/integrations/supabase/types.ts), revísalas en el panel de Supabase: payments',
+        check: rlsCheckSql('es'),
       },
     ]);
 
     const { code, out } = await cli([p.root]);
     expect(code).toBe(EXIT_OK);
     expect(out.replace(/\s+/g, ' ')).toContain('check them in the Supabase dashboard: payments');
+    expect(out).toContain('Check it yourself');
+    // A warning is not a finding: the score stays at 100 and the run does not fail.
+    expect(out).toContain('Score 100/100');
   });
 });

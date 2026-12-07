@@ -1,6 +1,7 @@
 import type { Finding, Rule, SourceFile } from '../../types.js';
 import { usesSupabaseInBrowser } from '../shared/client-files.js';
 import { at, bullets } from '../shared/prompt.js';
+import { rlsCheckSql } from './rls-check-sql.js';
 import { hasRlsEventTrigger } from './rls-event-trigger.js';
 import { rlsInDoLoops } from './rls-loops.js';
 import { IDENT, QUALIFIED, inRanges, lineAt, parseQualified, prepareSql } from './sql.js';
@@ -412,7 +413,18 @@ export const supa002: Rule = {
     );
     const findings = findingsOf(state, verified, autoRls);
     if (migrations.length === 0 && drizzle.length === 0) {
-      return { findings, coverage: [{ ruleId: ID, key: 'no-sql-migrations' }] };
+      // The generated types still name the real tables: list them, none of them can be checked.
+      const tables = tablesOutsideMigrations(allFiles, state, verified);
+      return {
+        findings,
+        coverage: [
+          {
+            ruleId: ID,
+            key: 'no-sql-migrations',
+            ...(tables.length > 0 && { details: { tables: tables.join(', ') } }),
+          },
+        ],
+      };
     }
     const outside = tablesOutsideMigrations(allFiles, state, verified);
     return {
@@ -486,20 +498,27 @@ export const supa002: Rule = {
   },
   coverageText: {
     en: {
-      'no-sql-migrations':
-        'RLS not verified: no SQL migrations found in supabase/migrations, check the Supabase dashboard',
+      'no-sql-migrations': (note) =>
+        'RLS not verified: no SQL migrations found in supabase/migrations, check the Supabase dashboard' +
+        (note.details?.tables ? ` (tables in your code: ${note.details.tables})` : ''),
       'tables-outside-migrations': (note) =>
         `I cannot verify the RLS of these tables because they were created outside the migrations ` +
         `(they are in src/integrations/supabase/types.ts), check them in the Supabase dashboard: ` +
         `${note.details?.tables ?? ''}`,
     },
     es: {
-      'no-sql-migrations':
-        'RLS sin verificar: no se han encontrado migraciones SQL en supabase/migrations, revisa el panel de Supabase',
+      'no-sql-migrations': (note) =>
+        'RLS sin verificar: no se han encontrado migraciones SQL en supabase/migrations, revisa el panel de Supabase' +
+        (note.details?.tables ? ` (tablas en tu código: ${note.details.tables})` : ''),
       'tables-outside-migrations': (note) =>
         `No puedo verificar el RLS de estas tablas porque se crearon fuera de las migraciones ` +
         `(están en src/integrations/supabase/types.ts), revísalas en el panel de Supabase: ` +
         `${note.details?.tables ?? ''}`,
     },
+  },
+  // Same read-only query for both: it lists every public table with its RLS and policies.
+  coverageCheck: {
+    en: { 'no-sql-migrations': rlsCheckSql('en'), 'tables-outside-migrations': rlsCheckSql('en') },
+    es: { 'no-sql-migrations': rlsCheckSql('es'), 'tables-outside-migrations': rlsCheckSql('es') },
   },
 };
