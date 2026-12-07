@@ -70,12 +70,19 @@ export function renderPretty(report: Report, opts: PrettyOptions): string {
   push(`  ${m.score} ${c.bold(scoreColor(`${report.score}/100`))}   ${summary}`);
   if (report.coverage.length > 0) {
     push('', `  ${c.yellow(`⚠ ${m.notVerified}`)}`);
+    const shown = new Set<string>();
     for (const note of report.coverage) {
       push(
         ...wrap(`${note.ruleId}  ${note.message}`, width, '    • ').map((l, i) =>
           i === 0 ? l : l.replace('    • ', '      '),
         ),
       );
+      // The check is code to copy: printed line by line, never re-wrapped, and only once.
+      if (note.check && !shown.has(note.check)) {
+        shown.add(note.check);
+        push('', `      ${c.bold(m.checkIt)}`);
+        push(...note.check.split('\n').map((l) => c.magenta(`      ${l}`)));
+      }
     }
   }
 

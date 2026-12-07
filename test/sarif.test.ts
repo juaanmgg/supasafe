@@ -161,6 +161,33 @@ describe('renderSarif', () => {
     ]);
   });
 
+  it('adds the ready-to-run check as Markdown, and stays valid', () => {
+    const report = {
+      ...reportWith(['high']),
+      coverage: [
+        {
+          ruleId: 'SUPA-002',
+          key: 'tables-outside-migrations',
+          details: { tables: 'orders' },
+          message: 'Cannot verify: orders',
+          check: 'select 1;',
+        },
+      ],
+    };
+    const out = renderSarif(report, 'en');
+    expectValidSarif(out);
+    expect(JSON.parse(out).runs[0].invocations[0].toolExecutionNotifications).toEqual([
+      {
+        level: 'warning',
+        message: {
+          text: 'Cannot verify: orders',
+          markdown: 'Cannot verify: orders\n\n~~~sql\nselect 1;\n~~~',
+        },
+        associatedRule: { id: 'SUPA-002' },
+      },
+    ]);
+  });
+
   it('is valid with no findings at all', () => {
     const empty = { ...reportWith([]), coverage: [] };
     const out = renderSarif(empty, 'en');

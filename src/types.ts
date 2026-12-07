@@ -85,4 +85,9 @@ export interface Rule {
   check: (ctx: RuleContext) => RuleResult;
   text: Record<Lang, RuleText>;
   coverageText?: Record<Lang, Record<string, string | ((note: CoverageNote) => string)>>;
+  /**
+   * For some coverage keys, a ready-to-run check (e.g. a read-only SQL query for the Supabase SQL
+   * editor) so the user can verify by hand what the rule could not. Shown as-is, so it can be copied.
+   */
+  coverageCheck?: Record<Lang, Record<string, string | ((note: CoverageNote) => string)>>;
 }

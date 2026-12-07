@@ -3,6 +3,7 @@ import {
   supa002,
   tablesInGeneratedTypes,
 } from '../../src/rules/supabase/supa-002-tables-without-rls.js';
+import { rlsCheckSql } from '../../src/rules/supabase/rls-check-sql.js';
 import { prepareSql } from '../../src/rules/supabase/sql.js';
 import { scan } from '../../src/scanner.js';
 import { runRule } from '../helpers/source.js';
@@ -362,7 +363,8 @@ describe('SUPA-002 coverage', () => {
     });
     expect(res.findings).toEqual([]);
     expect(res.coverage).toEqual([{ ruleId: 'SUPA-002', key: 'no-sql-migrations' }]);
-    expect(supa002.coverageText?.en['no-sql-migrations']).toBe(
+    const en = supa002.coverageText?.en['no-sql-migrations'];
+    expect(typeof en === 'function' && en(res.coverage![0]!)).toBe(
       'RLS not verified: no SQL migrations found in supabase/migrations, check the Supabase dashboard',
     );
     expect(supa002.coverageText?.es['no-sql-migrations']).toBeTruthy();
@@ -543,9 +545,31 @@ describe('SUPA-002 tables in src/integrations/supabase/types.ts', () => {
     expect(res.coverage?.[0]?.details).toEqual({ tables: 'orders' });
   });
 
-  it('keeps the no-migrations warning alone when there are no migrations', () => {
-    const res = runRule(supa002, { ...BROWSER_CLIENT, [TYPES]: generatedTypes(['orders']) });
-    expect(res.coverage).toEqual([{ ruleId: 'SUPA-002', key: 'no-sql-migrations' }]);
+  it('keeps the no-migrations warning alone when there are no migrations, naming the tables', () => {
+    const res = runRule(supa002, {
+      ...BROWSER_CLIENT,
+      [TYPES]: generatedTypes(['orders', 'profiles']),
+    });
+    expect(res.coverage).toEqual([
+      { ruleId: 'SUPA-002', key: 'no-sql-migrations', details: { tables: 'orders, profiles' } },
+    ]);
+    const en = supa002.coverageText?.en['no-sql-migrations'];
+    const es = supa002.coverageText?.es['no-sql-migrations'];
+    expect(typeof en === 'function' && en(res.coverage![0]!)).toBe(
+      'RLS not verified: no SQL migrations found in supabase/migrations, check the Supabase ' +
+        'dashboard (tables in your code: orders, profiles)',
+    );
+    expect(typeof es === 'function' && es(res.coverage![0]!)).toMatch(
+      /\(tablas en tu código: orders, profiles\)$/,
+    );
+  });
+
+  it('offers the same read-only SQL check for both warnings, in each language', () => {
+    for (const lang of ['en', 'es'] as const) {
+      const check = supa002.coverageCheck?.[lang];
+      expect(check?.['no-sql-migrations']).toBe(rlsCheckSql(lang));
+      expect(check?.['tables-outside-migrations']).toBe(rlsCheckSql(lang));
+    }
   });
 
   it('does not warn when Supabase is not used from the browser', () => {
