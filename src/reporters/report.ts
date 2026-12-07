@@ -1,6 +1,6 @@
 import type { ScanResult, ScanFinding } from '../scanner.js';
 import { computeScore, summarize } from '../score.js';
-import type { Lang, Rule, Severity } from '../types.js';
+import type { CoverageNote, Lang, Rule, Severity } from '../types.js';
 import { SEVERITIES } from '../types.js';
 
 /** Every finding of one rule, with its texts and a single fix prompt for all locations. */
@@ -21,7 +21,14 @@ export interface Report {
   skipped: number;
   score: number;
   summary: Record<Severity, number>;
-  coverage: { ruleId: string; key: string; details?: Record<string, string>; message: string }[];
+  coverage: {
+    ruleId: string;
+    key: string;
+    details?: Record<string, string>;
+    message: string;
+    /** Ready-to-run check that verifies by hand what the rule could not (e.g. SQL). */
+    check?: string;
+  }[];
   /** One entry per rule with findings, most severe first. */
   issues: Issue[];
 }
@@ -57,8 +64,15 @@ export function buildReport(result: ScanResult, lang: Lang): Report {
     score: computeScore(result.findings),
     summary: summarize(result.findings),
     coverage: result.coverage.map((c) => {
-      const text = byId.get(c.ruleId)?.coverageText?.[lang][c.key];
-      return { ...c, message: typeof text === 'function' ? text(c) : (text ?? c.key) };
+      const rule = byId.get(c.ruleId);
+      const resolve = (t: string | ((note: CoverageNote) => string) | undefined) =>
+        typeof t === 'function' ? t(c) : t;
+      const check = resolve(rule?.coverageCheck?.[lang][c.key]);
+      return {
+        ...c,
+        message: resolve(rule?.coverageText?.[lang][c.key]) ?? c.key,
+        ...(check && { check }),
+      };
     }),
     issues,
   };

@@ -27,10 +27,10 @@ const PROMPT_LABEL: Record<Lang, string> = {
 };
 
 /** A fence longer than any run of backticks or tildes in the text, so it cannot be closed early. */
-function fenced(text: string): string {
+function fenced(text: string, lang = 'text'): string {
   const longest = Math.max(2, ...[...text.matchAll(/~+/g)].map((m) => m[0].length));
   const fence = '~'.repeat(longest + 1);
-  return `${fence}text\n${text}\n${fence}`;
+  return `${fence}${lang}\n${text}\n${fence}`;
 }
 
 /**
@@ -98,7 +98,10 @@ export function renderSarif(report: Report, lang: Lang): string {
             // What the rules could not verify (e.g. RLS without SQL migrations).
             toolExecutionNotifications: report.coverage.map((c) => ({
               level: 'warning',
-              message: { text: c.message },
+              message: {
+                text: c.message,
+                ...(c.check && { markdown: `${c.message}\n\n${fenced(c.check, 'sql')}` }),
+              },
               associatedRule: { id: c.ruleId },
             })),
           },

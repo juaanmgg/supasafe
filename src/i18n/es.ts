@@ -10,6 +10,7 @@ export const es: Messages = {
     return `${n} ${n === 1 ? word : `${word}s`}`;
   },
   notVerified: 'Sin verificar',
+  checkIt: 'Compruébalo tú (copia y ejecuta esto, no cambia nada):',
   noFindings: 'Las comprobaciones que se han ejecutado no han encontrado problemas.',
   whatsWrong: 'Qué pasa',
   howToFix: 'Cómo arreglarlo',

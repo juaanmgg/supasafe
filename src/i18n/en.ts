@@ -5,6 +5,7 @@ export const en = {
   severity: { critical: 'critical', high: 'high', medium: 'medium', low: 'low' },
   severityCount: (n: number, s: 'critical' | 'high' | 'medium' | 'low') => `${n} ${s}`,
   notVerified: 'Not verified',
+  checkIt: 'Check it yourself (copy and run this, it changes nothing):',
   noFindings: 'No problems found by the checks that ran.',
   whatsWrong: "What's wrong",
   howToFix: 'How to fix it',
