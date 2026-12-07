@@ -6,6 +6,13 @@ All notable changes to supasafe are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **SUPA-002** also reads Drizzle migrations (`drizzle/**/*.sql`) when they run on the Supabase
+  database: they use its `auth` schema or RLS, or create a table listed in the generated
+  `types.ts`. Their tables are checked for RLS instead of being listed as outside the migrations.
+  RLS enabled in either history counts, since their order is unknown.
+
 ### Changed
 
 - **SUPA-002** reports a table as low, with an explanation, when the repository has an event trigger
@@ -21,6 +28,7 @@ All notable changes to supasafe are documented here. The format follows
   and a full-length signature, count.
 - **SUPA-002** has fewer false positives:
   - It understands RLS enabled in a loop over a fixed list of tables inside a `DO` block.
+    The `format()` string may also hold other statements, such as `grant … ; alter table …`.
   - It remembers RLS enabled on a table before a `create table if not exists` of that table.
   - It ignores tables of loose SQL files that a migration drops.
   - `alter publication … drop table` no longer counts as dropping the table.
