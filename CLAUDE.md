@@ -25,12 +25,12 @@ A local, open source CLI (`npx supasafe`) that detects the security flaws typica
 - `src/types.ts`: the `Rule` interface rules. Key points:
   - The rule's `severity` is the **maximum**; each `Finding.severity` can be lower, never higher.
   - `appliesTo(file)` filters; `check(ctx)` returns `{ findings, coverage? }`. `CoverageNote` is for warning about what couldn't be verified (e.g. tables in `types.ts` without a migration).
-  - `text.en` / `text.es`: `title`, `explain`, `fix(findings)` and `fixPrompt(findings)`, which covers every location of the rule.
+  - `text.en`: `title`, `explain`, `fix(findings)` and `fixPrompt(findings)`, which covers every location of the rule.
 - `src/rules/<category>/<id>-<name>.ts`: one rule per file, registered in `src/rules/index.ts`.
 - `src/rules/shared/`: shared utilities (test or doc files, client code, local hosts, `.env`, prompt building). Reuse them before writing new heuristics.
 - `src/rules/supabase/sql.ts` and `rls-loops.ts`: parsing of migration SQL for SUPA-002.
 - `src/reporters/`: `pretty`, `json` and `sarif` (2.1.0, validated against `test/schemas/`). `src/score.ts`: score from 0 to 100.
-- `src/i18n/`: interface texts in `en` (default) and `es` (`--lang es`).
+- `src/i18n/`: interface texts. The CLI is English only: `Lang` is just `'en'`, kept so another language could be added later.
 
 ## Current rules
 SECRET-001 (API keys) · SECRET-002 (weak app secrets) · SECRET-003 (DB URLs with a password) · SECRET-004 (private keys) · SUPA-001 (exposed `service_role`) · SUPA-002 (tables probably without RLS in the migrations).
@@ -40,7 +40,7 @@ Severity conventions already in use: in tests, fixtures and docs they drop to me
 Unimplemented ideas (don't assume they exist): Firebase `if true`, source maps in production, `eval` / `dangerouslySetInnerHTML`, CORS `*` with credentials, `using (true)` policies.
 
 ## Changing or adding a rule
-Use the `new-rule` skill (`.claude/skills/new-rule/SKILL.md`): test first with positives and negatives, texts in `en` and `es`, `fixPrompt` without secrets, a `CHANGELOG.md` entry if detection changes.
+Use the `new-rule` skill (`.claude/skills/new-rule/SKILL.md`): test first with positives and negatives, English texts, `fixPrompt` without secrets, a `CHANGELOG.md` entry if detection changes.
 
 ## Measuring with the corpus
 - Corpus outside the repo: `~/supasafe-corpus` (500 apps from Invicti) and `~/supasafe-corpus-lovable` (297 public Lovable repos). They contain **third-party data**: don't copy them into the repo or cite them by name.

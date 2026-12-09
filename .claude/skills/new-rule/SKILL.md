@@ -40,9 +40,9 @@ Before starting, read `CLAUDE.md` (principles, architecture and severity convent
 - `evidence` always masked with `src/mask.ts`.
 - New rule: register it in `src/rules/index.ts`.
 
-## 3. Texts (en and es)
+## 3. Texts (English)
 
-- `text.en` and `text.es`: `title`, `explain`, `fix(findings)` and `fixPrompt(findings)`.
+- `text.en`: `title`, `explain`, `fix(findings)` and `fixPrompt(findings)`.
 - Plain language, no jargon: the reader doesn't know what RLS is. If you use a technical term,
   explain it in the same sentence.
 - `fixPrompt`: a single prompt ready to paste into Claude/Lovable that covers every location.
