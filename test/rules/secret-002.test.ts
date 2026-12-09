@@ -296,16 +296,14 @@ describe('SECRET-002 in tests and docs', () => {
     ).toEqual([]);
   });
 
-  it.each(['en', 'es'] as const)('the explanation names the test and doc files (%s)', (lang) => {
+  it('the explanation names the test and doc files', () => {
     const fs = findings({
       'README.md': 'JWT_SECRET=secret',
       'src/auth.ts': "const JWT_SECRET = 'secret';",
     });
-    const explain = secret002.text[lang].explain;
+    const explain = secret002.text.en.explain;
     expect(typeof explain === 'function' && explain(fs)).toContain(
-      lang === 'en'
-        ? '\nREADME.md: It looks like an example, but if it is a real key, it is already exposed.'
-        : '\nREADME.md: Parece un ejemplo, pero si es una clave real, ya está expuesta.',
+      '\nREADME.md: It looks like an example, but if it is a real key, it is already exposed.',
     );
   });
 });
@@ -441,13 +439,11 @@ describe('SECRET-002 in files that only point to the local machine', () => {
     ).toBe('critical');
   });
 
-  it.each(['en', 'es'] as const)('says that the risk is low in the explanation (%s)', (lang) => {
+  it('says that the risk is low in the explanation', () => {
     const fs = findings({ '.env': 'API_URL=http://localhost:3000\nJWT_SECRET=secret' });
-    const e = secret002.text[lang].explain;
+    const e = secret002.text.en.explain;
     expect(typeof e === 'function' && e(fs)).toContain(
-      lang === 'en'
-        ? '\n.env: They only point to your own machine'
-        : '\n.env: Solo apuntan a tu propia máquina',
+      '\n.env: They only point to your own machine',
     );
   });
 });
@@ -461,12 +457,12 @@ describe('SECRET-002 never shows the secret', () => {
     expect(g.evidence).toContain('****…');
   });
 
-  it.each(['en', 'es'] as const)('fixPrompt lists locations without values (%s)', (lang) => {
+  it('fixPrompt lists locations without values', () => {
     const fs = findings({
       'src/auth.ts': `const JWT_SECRET = '${LONG_FAKE}';`,
       'scripts/seed.ts': "const ADMIN_PASSWORD = 'admin123';",
     });
-    const prompt = secret002.text[lang].fixPrompt(fs);
+    const prompt = secret002.text.en.fixPrompt(fs);
     expect(prompt).toContain('src/auth.ts:1');
     expect(prompt).toContain('scripts/seed.ts:1');
     expect(prompt).not.toContain(LONG_FAKE);
@@ -477,11 +473,9 @@ describe('SECRET-002 never shows the secret', () => {
     expect(prompt).toMatch(/admin/i);
   });
 
-  it.each(['en', 'es'] as const)('explains that sessions can be forged (%s)', (lang) => {
-    const explain = secret002.text[lang].explain as (fs: unknown[]) => string;
-    expect(explain([])).toMatch(
-      /create a valid session for any user|crear una sesión válida de cualquier usuario/,
-    );
+  it('explains that sessions can be forged', () => {
+    const explain = secret002.text.en.explain as (fs: unknown[]) => string;
+    expect(explain([])).toMatch(/create a valid session for any user/);
   });
 
   it('only mentions admin passwords in the fix when there is one', () => {
@@ -517,17 +511,10 @@ describe('SECRET-002 severity', () => {
     expect(isLocalComposeFile('config/app.yml')).toBe(false);
   });
 
-  it.each([
-    [
-      'en',
-      'If you only use this file locally, the risk is low; if you deploy with it, anyone can forge sessions.',
-    ],
-    [
-      'es',
-      'Si solo usas este fichero en local, el riesgo es bajo; si despliegas con él, cualquiera puede falsificar sesiones.',
-    ],
-  ] as const)('adds the local-vs-deploy note only for compose files (%s)', (lang, note) => {
-    const explain = secret002.text[lang].explain as (fs: unknown[]) => string;
+  it('adds the local-vs-deploy note only for compose files', () => {
+    const note =
+      'If you only use this file locally, the risk is low; if you deploy with it, anyone can forge sessions.';
+    const explain = secret002.text.en.explain as (fs: unknown[]) => string;
     const compose = findings({ 'docker-compose.yml': '  - JWT_SECRET=changeme' });
     expect(explain(compose)).toContain(`docker-compose.yml: ${note}`);
     const dockerfile = findings({ Dockerfile: 'ENV JWT_SECRET=changeme' });
@@ -555,21 +542,11 @@ describe('SECRET-002 fallback defaults', () => {
     expect(one(path, code).details?.fallback).toBe('false');
   });
 
-  describe.each([
-    [
-      'en',
-      /must stop immediately with a clear error/,
-      /Do not use any fallback instead/,
-      /default used when the variable is missing/,
-    ],
-    [
-      'es',
-      /debe pararse en ese momento con un error claro/,
-      /No uses ningún valor de reserva/,
-      /valor por defecto si falta la variable/,
-    ],
-  ] as const)('%s prompt', (lang, failFast, noFallback, label) => {
-    const prompt = secret002.text[lang].fixPrompt;
+  describe('prompt', () => {
+    const failFast = /must stop immediately with a clear error/;
+    const noFallback = /Do not use any fallback instead/;
+    const label = /default used when the variable is missing/;
+    const prompt = secret002.text.en.fixPrompt;
 
     it('asks the app to fail at startup, with no fallback, and lists those places', () => {
       const fs = findings({

@@ -89,18 +89,14 @@ describe('SECRET-004 local development certificates', () => {
     },
   );
 
-  it.each(['en', 'es'] as const)('explains why the risk is low (%s)', (lang) => {
+  it('explains why the risk is low', () => {
     const fs = findings({
       'localhost-key.pem': pem('PRIVATE KEY'),
       'server.pem': pem('PRIVATE KEY'),
     });
-    const explain = secret004.text[lang].explain;
+    const explain = secret004.text.en.explain;
     const text = typeof explain === 'function' ? explain(fs) : explain;
-    expect(text).toContain(
-      lang === 'en'
-        ? 'localhost-key.pem: this is the key of a local development certificate'
-        : 'localhost-key.pem: es la clave de un certificado de desarrollo local',
-    );
+    expect(text).toContain('localhost-key.pem: this is the key of a local development certificate');
     expect(text).not.toContain('server.pem:');
   });
 });
@@ -155,8 +151,8 @@ describe('SECRET-004 never shows the key', () => {
     ]);
   });
 
-  it.each(['en', 'es'] as const)('keeps every line of the body out of the texts (%s)', (lang) => {
-    const t = secret004.text[lang];
+  it('keeps every line of the body out of the texts', () => {
+    const t = secret004.text.en;
     const text = [
       typeof t.explain === 'function' ? t.explain(res) : t.explain,
       t.fix(res),
@@ -168,12 +164,10 @@ describe('SECRET-004 never shows the key', () => {
 });
 
 describe('SECRET-004 texts', () => {
-  it.each(['en', 'es'] as const)('starts the fix by replacing the key (%s)', (lang) => {
+  it('starts the fix by replacing the key', () => {
     const res = findings({ 'a.pem': pem('PRIVATE KEY') });
-    expect(secret004.text[lang].fix(res)).toMatch(
-      lang === 'en' ? /^1\. Treat the key as compromised/ : /^1\. Da la clave por comprometida/,
-    );
-    expect(secret004.text[lang].fixPrompt(res)).toContain('a.pem:1');
+    expect(secret004.text.en.fix(res)).toMatch(/^1\. Treat the key as compromised/);
+    expect(secret004.text.en.fixPrompt(res)).toContain('a.pem:1');
   });
 
   it('adds the example note for test files', () => {

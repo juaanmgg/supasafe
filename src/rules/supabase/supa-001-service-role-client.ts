@@ -184,7 +184,7 @@ const notLocal = (fs: Finding[]) => fs.filter((f) => d(f, 'runsIn') !== 'local-e
 const where = (fs: Finding[]) => [...new Set(fs.map((f) => f.file))].join(', ');
 const numbered = (steps: string[]) => steps.map((s, i) => `${i + 1}. ${s}`).join(' ');
 /** How to keep the key out of the code, depending on the kind of server file. */
-function serverHow(fs: Finding[], lang: 'en' | 'es'): string {
+function serverHow(fs: Finding[]): string {
   const files = fs.map((f) => f.file);
   const edge = files.some((p) => /(?:^|\/)supabase\/functions\//.test(p));
   const sql = files.some((p) => p.endsWith('.sql'));
@@ -192,7 +192,7 @@ function serverHow(fs: Finding[], lang: 'en' | 'es'): string {
   const other = files.some(
     (p) => !/(?:^|\/)supabase\/functions\//.test(p) && !p.endsWith('.sql') && !isEnvFile(p),
   );
-  const en = [
+  const ways = [
     edge &&
       'for Edge Functions, a secret set with "supabase secrets set" and read with Deno.env.get',
     other && 'for servers and scripts, an environment variable read with process.env',
@@ -201,16 +201,7 @@ function serverHow(fs: Finding[], lang: 'en' | 'es'): string {
     env &&
       'for .env files, keep the file out of git: add it to .gitignore and remove it from the repository with git rm --cached',
   ];
-  const es = [
-    edge &&
-      'en las Edge Functions, un secreto creado con "supabase secrets set" y leído con Deno.env.get',
-    other && 'en servidores y scripts, una variable de entorno leída con process.env',
-    sql &&
-      'en SQL (por ejemplo tareas cron que llaman a tus funciones), Supabase Vault, leyendo de vault.decrypted_secrets',
-    env &&
-      'en los ficheros .env, saca el fichero de git: añádelo a .gitignore y quítalo del repositorio con git rm --cached',
-  ];
-  return (lang === 'en' ? en : es).filter(Boolean).join('; ');
+  return ways.filter(Boolean).join('; ');
 }
 
 // ---------------------------------------------------------------- English
@@ -275,7 +266,7 @@ function fixEn(fs: Finding[]): string {
   if (server.length > 0) {
     steps.push(
       `In ${where(server)}, delete the key from the file and keep it as a secret or environment ` +
-        `variable without a public prefix: ${serverHow(server, 'en')}.`,
+        `variable without a public prefix: ${serverHow(server)}.`,
     );
   }
   if (localEnv.length > 0) {
@@ -349,7 +340,7 @@ function fixPromptEn(fs: Finding[]): string {
         bullets(server.map((f) => `${at(f)} (it starts with ${d(f, 'masked')})`)) +
         `\nFor them:\n` +
         `1. Delete the key from the files and keep it as a secret or environment variable without ` +
-        `a public prefix: ${serverHow(server, 'en')}. If it is missing at runtime, stop with a ` +
+        `a public prefix: ${serverHow(server)}. If it is missing at runtime, stop with a ` +
         `clear error; do not fall back to a value written in the code.\n` +
         `2. Make sure .env is in .gitignore and add SUPABASE_SERVICE_ROLE_KEY (without a value) ` +
         `to .env.example. Tell me how to set the secret without writing its value.`,
@@ -363,161 +354,6 @@ function fixPromptEn(fs: Finding[]): string {
     );
   }
   parts.push('Do not write any real or made-up key values in the code.');
-  return parts.join('\n');
-}
-
-// ---------------------------------------------------------------- Spanish
-
-const EXPLAIN_KEY_ES =
-  'La clave service_role es la llave maestra de tu proyecto de Supabase: se salta todas las ' +
-  'reglas de seguridad (Row Level Security). ';
-const EXPLAIN_BROWSER_ES =
-  'Este fichero se ejecuta en el navegador, así que la clave se envía a cada visitante. Cualquiera ' +
-  'puede abrir las herramientas de desarrollo, copiarla y leer, cambiar o borrar todos los datos de ' +
-  'tu base de datos, incluidas las cuentas de todos los usuarios.';
-const EXPLAIN_PUBLIC_ENV_ES =
-  'la clave está guardada en una variable con prefijo público (VITE_, NEXT_PUBLIC_, REACT_APP_...). ' +
-  'El build copia esas variables en la web publicada en cuanto el código del navegador las usa, así ' +
-  'que acaba en la web, donde cualquier visitante puede cogerla.';
-const EXPLAIN_LOCAL_ENV_ES =
-  'la clave está donde debe estar: un fichero .env que solo existe en tu ordenador y no está en ' +
-  'git. Asegúrate de que nunca se suba: añade el fichero a .gitignore.';
-const EXPLAIN_SERVER_ES =
-  'este código no se ejecuta en el navegador, pero la clave está escrita en el fichero: cualquiera ' +
-  'que pueda ver el repositorio (un repo público de GitHub, otra persona del equipo, una copia del ' +
-  'proyecto) puede copiarla y leer, cambiar o borrar todos los datos de tu base de datos. Borrar la ' +
-  'línea no basta, porque la clave sigue en el historial de git.';
-
-function explainEs(fs: Finding[]): string {
-  const { browser, publicEnv, server, localEnv } = split(fs);
-  const parts = [EXPLAIN_KEY_ES + (browser.length > 0 ? EXPLAIN_BROWSER_ES : '')];
-  if (publicEnv.length > 0) parts.push(`${where(publicEnv)}: ${EXPLAIN_PUBLIC_ENV_ES}`);
-  if (server.length > 0) parts.push(`${where(server)}: ${EXPLAIN_SERVER_ES}`);
-  if (localEnv.length > 0) parts.push(`${where(localEnv)}: ${EXPLAIN_LOCAL_ENV_ES}`);
-  const text = withExampleNote(parts.join('\n').trim(), fs, 'es');
-  return withEnvGitNote(text, notLocal(fs), 'es', 'key');
-}
-
-const ROTATE_ES =
-  'Rota la clave ahora en el panel de Supabase (Project Settings → API Keys): crea una clave ' +
-  'secreta nueva y desactiva la expuesta (si es la clave service_role antigua tipo JWT, desactiva ' +
-  'las claves legacy o rota el JWT secret).';
-
-function fixEs(fs: Finding[]): string {
-  const { browser, publicEnv, server, localEnv } = split(fs);
-  const steps = localEnv.length === fs.length ? [] : [ROTATE_ES];
-  const onlyBrowser = publicEnv.length === 0 && server.length === 0;
-  if (browser.length > 0) {
-    steps.push(
-      (onlyBrowser
-        ? 'En el código del navegador usa '
-        : `En el código del navegador (${where(browser)}), usa `) +
-        'solo la clave anon/publishable y protege tus tablas con Row Level Security.',
-      'Lo que de verdad necesite permisos de administrador, muévelo a una Supabase Edge Function ' +
-        'que lea SUPABASE_SERVICE_ROLE_KEY del entorno del servidor (sin prefijo VITE_/NEXT_PUBLIC_).',
-      'Borra cualquier variable service_role con prefijo VITE_/NEXT_PUBLIC_ de tu .env y de la ' +
-        'configuración de tu hosting.',
-    );
-  }
-  if (publicEnv.length > 0) {
-    steps.push(
-      `En ${where(publicEnv)}, borra la variable service_role con prefijo público: no le pongas ` +
-        'nunca a esta clave el prefijo VITE_, NEXT_PUBLIC_, REACT_APP_ ni EXPO_PUBLIC_. Bórrala ' +
-        'también de la configuración de tu hosting y vuelve a publicar la web. Si algo del ' +
-        'navegador necesita permisos de administrador, muévelo a una Supabase Edge Function.',
-    );
-  }
-  if (server.length > 0) {
-    steps.push(
-      `En ${where(server)}, borra la clave del fichero y guárdala como secreto o variable de ` +
-        `entorno sin prefijo público: ${serverHow(server, 'es')}.`,
-    );
-  }
-  if (localEnv.length > 0) {
-    steps.push(
-      `Deja la clave en ${where(localEnv)}, pero añade el fichero a .gitignore para que nunca ` +
-        'se suba. No le pongas nunca a la variable el prefijo VITE_, NEXT_PUBLIC_ ni REACT_APP_.',
-    );
-  }
-  return numbered(steps);
-}
-
-function fixPromptEs(fs: Finding[]): string {
-  const { browser, publicEnv, server, localEnv } = split(fs);
-  if (localEnv.length === fs.length) {
-    return (
-      `Mi clave service_role de Supabase está en un fichero .env que todavía no está en git:\n` +
-      bullets(localEnv.map((f) => `${at(f)} (empieza por ${d(f, 'masked')})`)) +
-      `\nEse es el sitio correcto. Añade el fichero a .gitignore para que nunca se suba y ` +
-      `comprueba que ninguna variable con esta clave tiene el prefijo VITE_, NEXT_PUBLIC_, ` +
-      `REACT_APP_ ni EXPO_PUBLIC_. No escribas la clave en ningún otro sitio.`
-    );
-  }
-  const why =
-    browser.length + publicEnv.length > 0
-      ? 'Se ha enviado (o se puede enviar) al navegador, así que quitarla del código no es suficiente.'
-      : 'Está escrita en el repositorio, así que cualquiera que pueda verlo puede tenerla ya; ' +
-        'quitarla del código no es suficiente, porque sigue en el historial de git.';
-  const parts = [
-    `Antes de tocar el código, recuérdame que rote la clave service_role de Supabase en el panel ` +
-      `de Supabase (${DASHBOARD}): crear una clave secreta nueva y desactivar la expuesta ` +
-      `(si es la clave legacy tipo JWT, desactivar las claves legacy o rotar el JWT secret). ${why}`,
-    'Después arregla el código.',
-  ];
-  if (browser.length > 0) {
-    parts.push(
-      `Estos ficheros se ejecutan en el navegador y usan la clave service_role:\n` +
-        bullets(
-          browser.map((f) =>
-            d(f, 'kind') === 'env'
-              ? `${at(f)}: a través de la variable de entorno pública ${d(f, 'envVar')}`
-              : `${at(f)}: escrita en el propio fichero (empieza por ${d(f, 'masked')})`,
-          ),
-        ) +
-        `\nPor favor:\n` +
-        `1. Haz que el cliente de Supabase del navegador use solo la clave anon/publishable ` +
-        `(import.meta.env.VITE_SUPABASE_ANON_KEY o su equivalente NEXT_PUBLIC_).\n` +
-        `2. Busca cada operación que necesitaba permisos de administrador y muévela a una Supabase Edge ` +
-        `Function que lea SUPABASE_SERVICE_ROLE_KEY con Deno.env.get, compruebe que quien la llama ` +
-        `tiene permiso y se invoque desde el frontend con supabase.functions.invoke.\n` +
-        `3. Comprueba que las tablas que se usan desde el navegador tienen Row Level Security activado ` +
-        `con políticas basadas en auth.uid().\n` +
-        `4. No leas nunca la clave service_role en el código del frontend, ni siquiera mediante una variable de entorno, y no le pongas nunca el prefijo VITE_, NEXT_PUBLIC_, REACT_APP_ ni EXPO_PUBLIC_: esas variables se publican en la web. Elimina cualquier variable así de .env y .env.example.`,
-    );
-  }
-  if (publicEnv.length > 0) {
-    parts.push(
-      `Estos ficheros guardan la clave service_role en una variable con prefijo público, que el ` +
-        `build copia en la web:\n` +
-        bullets(publicEnv.map((f) => `${at(f)} (empieza por ${d(f, 'masked')})`)) +
-        `\nPara ellos:\n` +
-        `1. Borra esa variable. No le pongas nunca a la clave service_role el prefijo VITE_, ` +
-        `NEXT_PUBLIC_, REACT_APP_ ni EXPO_PUBLIC_, y comprueba que ningún código del navegador la lee.\n` +
-        `2. Si algo necesita permisos de administrador, hazlo en una Supabase Edge Function que lea ` +
-        `SUPABASE_SERVICE_ROLE_KEY con Deno.env.get. Dime que borre la variable de la configuración ` +
-        `de mi hosting y que vuelva a publicar la web.`,
-    );
-  }
-  if (server.length > 0) {
-    parts.push(
-      `Estos ficheros no se ejecutan en el navegador, pero tienen la clave service_role escrita dentro:\n` +
-        bullets(server.map((f) => `${at(f)} (empieza por ${d(f, 'masked')})`)) +
-        `\nPara ellos:\n` +
-        `1. Borra la clave de los ficheros y guárdala como secreto o variable de entorno sin prefijo ` +
-        `público: ${serverHow(server, 'es')}. Si falta al ejecutar, para con un error claro; no uses ` +
-        `como respaldo un valor escrito en el código.\n` +
-        `2. Asegúrate de que .env está en .gitignore y añade SUPABASE_SERVICE_ROLE_KEY (sin valor) ` +
-        `a .env.example. Dime cómo configurar el secreto sin escribir su valor.`,
-    );
-  }
-  if (localEnv.length > 0) {
-    parts.push(
-      `Estos ficheros .env no están en git y son el sitio correcto para la clave; solo añádelos ` +
-        `a .gitignore para que nunca se suban:\n` +
-        bullets(localEnv.map(at)),
-    );
-  }
-  parts.push('No escribas en el código ninguna clave, ni real ni inventada.');
   return parts.join('\n');
 }
 
@@ -538,12 +374,6 @@ export const supa001: Rule = {
       explain: explainEn,
       fix: fixEn,
       fixPrompt: fixPromptEn,
-    },
-    es: {
-      title: 'Clave de administrador de Supabase (service_role) expuesta',
-      explain: explainEs,
-      fix: fixEs,
-      fixPrompt: fixPromptEs,
     },
   },
 };

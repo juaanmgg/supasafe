@@ -41,16 +41,12 @@ export function looksLikeExample(value: string): boolean {
 
 const NOTE: Record<Lang, string> = {
   en: 'It looks like an example, but if it is a real key, it is already exposed.',
-  es: 'Parece un ejemplo, pero si es una clave real, ya está expuesta.',
 };
 
 const REAL_IN_DOCS_NOTE: Record<Lang, string> = {
   en:
     'this is documentation, but the value does not look like an example. A document in the ' +
     'repository is as visible as the code, so treat it as a real, exposed secret.',
-  es:
-    'es documentación, pero el valor no parece un ejemplo. Un documento del repositorio se ve ' +
-    'igual que el código, así que trátalo como un secreto real y expuesto.',
 };
 
 /** Marks a finding in documentation whose value looks real, so it keeps the rule severity. */

@@ -75,7 +75,6 @@ npx supasafe path/to/my-app
 | -------------------------------- | ----------------------------------------------------------------------------------- |
 | `--format <pretty\|json\|sarif>` | Output format: text (default), JSON, or SARIF 2.1.0 for CI and GitHub code scanning |
 | `--json`                         | Same as `--format json`                                                             |
-| `--lang <en\|es>`                | Report language: English (default) or Spanish                                       |
 | `--version`                      | Show the version                                                                    |
 | `--help`                         | Show help                                                                           |
 

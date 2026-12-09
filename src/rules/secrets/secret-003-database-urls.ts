@@ -206,39 +206,6 @@ const T = {
       'environment. Remove any public-prefixed variable with the URL from .env and your hosting ' +
       'settings, and publish the website again.',
   },
-  es: {
-    explain:
-      'Hay una URL de conexión a la base de datos con su contraseña (postgres://usuario:contraseña@host) ' +
-      'escrita en un fichero de tu proyecto. Quien la tenga puede conectarse directamente a tu ' +
-      'base de datos y leer, cambiar o borrar todo, saltándose tu app y sus reglas de seguridad: ' +
-      'el usuario de estas URLs (postgres en Supabase) ignora Row Level Security. Borrar la línea ' +
-      'no basta, porque sigue en el historial de git.',
-    browser:
-      'este código se ejecuta en el navegador, así que la contraseña se envía a cada visitante.',
-    publicEnv:
-      'la URL está en una variable con prefijo público (VITE_, NEXT_PUBLIC_, REACT_APP_...), que el ' +
-      'build copia en la web publicada.',
-    local:
-      'apunta a tu propia máquina (localhost o un contenedor local), así que el riesgo es bajo ' +
-      'siempre que esta contraseña no se use nunca en una base de datos real.',
-    reset:
-      'Resetea ahora la contraseña de la base de datos: en Supabase, Project Settings → Database → ' +
-      'Reset database password; con otro proveedor, en su panel. Después actualízala donde la use la app.',
-    resetLocal:
-      'Si esta contraseña también se usa en una base de datos real, resetéala (en Supabase: ' +
-      'Project Settings → Database → Reset database password).',
-    server: (files: string) =>
-      `En ${files}, borra la URL y léela de una variable de entorno (por ejemplo DATABASE_URL, ` +
-      'sin prefijo VITE_/NEXT_PUBLIC_), guardada en un fichero .env que esté en .gitignore y en ' +
-      'la configuración de tu hosting. Si un fichero .env con ella está en git, quítalo del ' +
-      'repositorio con git rm --cached.',
-    browserFix: (files: string) =>
-      `En ${files}, no te conectes nunca a la base de datos desde el navegador: usa el cliente de ` +
-      'Supabase con la clave anon/publishable y Row Level Security, o mueve la consulta a un ' +
-      'backend (una Supabase Edge Function o una ruta de API) que lea DATABASE_URL del entorno del ' +
-      'servidor. Borra cualquier variable con prefijo público que tenga la URL de tu .env y de tu ' +
-      'hosting, y vuelve a publicar la web.',
-  },
 };
 
 function explain(fs: Finding[], lang: Lang): string {
@@ -266,10 +233,9 @@ function fixPrompt(fs: Finding[], lang: Lang): string {
   const t = T[lang];
   const { browser, publicEnv, server } = split(fs);
   const list = bullets(
-    fs.map((f) =>
-      lang === 'en'
-        ? `${at(f)}: ${d(f, 'scheme')} URL to ${d(f, 'host')} (password starts with ${d(f, 'masked')})`
-        : `${at(f)}: URL ${d(f, 'scheme')} a ${d(f, 'host')} (la contraseña empieza por ${d(f, 'masked')})`,
+    fs.map(
+      (f) =>
+        `${at(f)}: ${d(f, 'scheme')} URL to ${d(f, 'host')} (password starts with ${d(f, 'masked')})`,
     ),
   );
   const steps = [];
@@ -277,17 +243,13 @@ function fixPrompt(fs: Finding[], lang: Lang): string {
     steps.push(t.browserFix(where([...browser, ...publicEnv])));
   if (server.length > 0) steps.push(t.server(where(server)));
   const reset = fs.every(isLocal) ? t.resetLocal : t.reset;
-  return lang === 'en'
-    ? `My project has database connection URLs with the password written in them:\n${list}\n` +
-        `Before changing any code, remind me to do this: ${reset}\n` +
-        `Then fix the code:\n${numbered(steps)}\n` +
-        'If the app needs the database at runtime, read DATABASE_URL from the environment and stop ' +
-        'with a clear error if it is missing. Do not write any real or made-up password in the code.'
-    : `Mi proyecto tiene URLs de conexión a la base de datos con la contraseña escrita:\n${list}\n` +
-        `Antes de tocar el código, recuérdame que haga esto: ${reset}\n` +
-        `Después arregla el código:\n${numbered(steps)}\n` +
-        'Si la app necesita la base de datos al ejecutarse, lee DATABASE_URL del entorno y para con ' +
-        'un error claro si falta. No escribas en el código ninguna contraseña, ni real ni inventada.';
+  return (
+    `My project has database connection URLs with the password written in them:\n${list}\n` +
+    `Before changing any code, remind me to do this: ${reset}\n` +
+    `Then fix the code:\n${numbered(steps)}\n` +
+    'If the app needs the database at runtime, read DATABASE_URL from the environment and stop ' +
+    'with a clear error if it is missing. Do not write any real or made-up password in the code.'
+  );
 }
 
 export const secret003: Rule = {
@@ -307,12 +269,6 @@ export const secret003: Rule = {
       explain: (fs) => explain(fs, 'en'),
       fix: (fs) => fix(fs, 'en'),
       fixPrompt: (fs) => fixPrompt(fs, 'en'),
-    },
-    es: {
-      title: 'Contraseña de la base de datos escrita en una URL de conexión',
-      explain: (fs) => explain(fs, 'es'),
-      fix: (fs) => fix(fs, 'es'),
-      fixPrompt: (fs) => fixPrompt(fs, 'es'),
     },
   },
 };

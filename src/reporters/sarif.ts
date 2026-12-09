@@ -23,7 +23,6 @@ const SECURITY_SEVERITY: Record<Severity, string> = {
 
 const PROMPT_LABEL: Record<Lang, string> = {
   en: 'Prompt to fix it (paste it into Claude, Lovable, Cursor...)',
-  es: 'Prompt para arreglarlo (pégalo en Claude, Lovable, Cursor...)',
 };
 
 /** A fence longer than any run of backticks or tildes in the text, so it cannot be closed early. */

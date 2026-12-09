@@ -26,16 +26,6 @@ const TRACKED: Record<Lang, Record<Noun, string>> = {
       'its history) to anyone who can see it. Rotating it is mandatory: deleting the file or the ' +
       'line does not undo the leak.',
   },
-  es: {
-    key:
-      'este fichero .env está versionado en git, así que la clave ya está expuesta en el ' +
-      'repositorio (y en su historial) para cualquiera que pueda verlo. Rotarla es obligatorio: ' +
-      'borrar el fichero o la línea no deshace la fuga.',
-    secret:
-      'este fichero .env está versionado en git, así que el secreto ya está expuesto en el ' +
-      'repositorio (y en su historial) para cualquiera que pueda verlo. Rotarlo es obligatorio: ' +
-      'borrar el fichero o la línea no deshace la fuga.',
-  },
 };
 
 const UNTRACKED: Record<Lang, Record<Noun, string>> = {
@@ -48,16 +38,6 @@ const UNTRACKED: Record<Lang, Record<Noun, string>> = {
       'this .env file only exists on your computer (it is not in git), so the secret has not ' +
       'reached the repository. But it is not in .gitignore either, so your next commit could ' +
       'publish it: add it to .gitignore now.',
-  },
-  es: {
-    key:
-      'este fichero .env solo existe en tu ordenador (no está en git), así que la clave no ha ' +
-      'llegado al repositorio. Pero tampoco está en .gitignore, así que tu próximo commit podría ' +
-      'publicarla: añádelo ya a .gitignore.',
-    secret:
-      'este fichero .env solo existe en tu ordenador (no está en git), así que el secreto no ha ' +
-      'llegado al repositorio. Pero tampoco está en .gitignore, así que tu próximo commit podría ' +
-      'publicarlo: añádelo ya a .gitignore.',
   },
 };
 

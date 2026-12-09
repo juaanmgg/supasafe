@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { VERDICTS, rlsCheckSql } from '../../src/rules/supabase/rls-check-sql.js';
 
 describe('rlsCheckSql', () => {
-  it.each(['en', 'es'] as const)('is a single read-only query (%s)', (lang) => {
-    const sql = rlsCheckSql(lang);
+  it('is a single read-only query', () => {
+    const sql = rlsCheckSql('en');
     // Comment lines aside, nothing that writes or changes the database.
     const code = sql
       .split('\n')
@@ -17,25 +17,20 @@ describe('rlsCheckSql', () => {
     expect(code.trimEnd().endsWith(';')).toBe(true);
   });
 
-  it.each(['en', 'es'] as const)(
-    'reads RLS and policies of the public schema only (%s)',
-    (lang) => {
-      const sql = rlsCheckSql(lang);
-      expect(sql).toContain('c.relrowsecurity');
-      expect(sql).toContain('pg_policies');
-      expect(sql).toContain("n.nspname = 'public'");
-    },
-  );
+  it('reads RLS and policies of the public schema only', () => {
+    const sql = rlsCheckSql('en');
+    expect(sql).toContain('c.relrowsecurity');
+    expect(sql).toContain('pg_policies');
+    expect(sql).toContain("n.nspname = 'public'");
+  });
 
-  it.each(['en', 'es'] as const)('explains every row in plain words (%s)', (lang) => {
-    const sql = rlsCheckSql(lang);
-    for (const verdict of Object.values(VERDICTS[lang])) {
+  it('explains every row in plain words', () => {
+    const sql = rlsCheckSql('en');
+    for (const verdict of Object.values(VERDICTS.en)) {
       // A quote would end the SQL string early.
       expect(verdict).not.toContain("'");
       expect(sql).toContain(`'${verdict}'`);
     }
-    expect(sql.split('\n')[0]).toMatch(
-      lang === 'en' ? /^-- Supabase dashboard > SQL Editor/ : /^-- Panel de Supabase > SQL Editor/,
-    );
+    expect(sql.split('\n')[0]).toMatch(/^-- Supabase dashboard > SQL Editor/);
   });
 });

@@ -126,38 +126,6 @@ const T = {
       '3. Tell me how to set that secret in my hosting without writing its value.\n' +
       'Do not write any real or made-up key in the code.',
   },
-  es: {
-    explain:
-      'Hay una clave privada (-----BEGIN … PRIVATE KEY-----) guardada en un fichero de tu ' +
-      'repositorio. Una clave privada demuestra una identidad: quien tenga una copia puede firmar ' +
-      'tokens de login como si fuera tu app, conectarse a tus servidores, descifrar tus datos o ' +
-      'actuar como tu cuenta de servicio (por ejemplo una cuenta de servicio de Firebase o Google ' +
-      'Cloud, cuyo JSON lleva una clave privada). Cualquiera que pueda ver el repositorio puede ' +
-      'copiarla, y borrar el fichero no la quita del historial de git.',
-    fix: [
-      'Da la clave por comprometida y sustitúyela donde se creó: en una cuenta de servicio de ' +
-        'Google Cloud o Firebase, borra la clave en IAM → Service accounts → Keys y crea otra; en ' +
-        'una clave SSH o de despliegue, quítala del servidor (authorized_keys) o de la configuración ' +
-        'de GitHub y genera un par nuevo; en una clave que firma tokens (JWT), genera un par nuevo y ' +
-        'cámbiate a él.',
-      'Borra el fichero del repositorio (git rm --cached) y añádelo a .gitignore (*.pem, *.key, ' +
-        'ficheros .json de cuentas de servicio).',
-      'Dale la nueva clave a la app como secreto: una variable de entorno o el gestor de secretos ' +
-        'de tu hosting, nunca un fichero dentro del código.',
-    ],
-    prompt: (list: string) =>
-      `Mi repositorio contiene claves privadas:\n${list}\n` +
-      'Antes de tocar el código, recuérdame que sustituya cada clave donde se creó (Google ' +
-      'Cloud/Firebase: IAM → Service accounts → Keys; claves SSH o de despliegue: el servidor o la ' +
-      'configuración de GitHub; claves que firman JWT: un par de claves nuevo), porque cualquiera ' +
-      'que haya visto el repositorio puede tener una copia y sigue en el historial de git.\n' +
-      'Después:\n' +
-      '1. Quita los ficheros de las claves de git (git rm --cached) y añádelos a .gitignore.\n' +
-      '2. Cambia el código para que cargue la clave de una variable de entorno o de un gestor de ' +
-      'secretos, y que pare con un error claro si falta.\n' +
-      '3. Dime cómo configurar ese secreto en mi hosting sin escribir su valor.\n' +
-      'No escribas en el código ninguna clave, ni real ni inventada.',
-  },
 };
 
 const LOCAL_CERT_NOTE: Record<Lang, string> = {
@@ -165,10 +133,6 @@ const LOCAL_CERT_NOTE: Record<Lang, string> = {
     'this is the key of a local development certificate (for example made with mkcert): it only ' +
     'protects connections to your own machine, so the risk is low. Keep it out of git anyway, and ' +
     'never use it for a real domain.',
-  es:
-    'es la clave de un certificado de desarrollo local (por ejemplo creado con mkcert): solo ' +
-    'protege conexiones a tu propia máquina, así que el riesgo es bajo. Aun así, sácala de git y ' +
-    'no la uses nunca para un dominio real.',
 };
 
 function explain(fs: Finding[], lang: Lang): string {
@@ -180,8 +144,7 @@ function explain(fs: Finding[], lang: Lang): string {
   return withEnvGitNote(withExampleNote(base, fs, lang), fs, lang, 'key');
 }
 
-const list = (fs: Finding[], lang: Lang) =>
-  bullets(fs.map((f) => `${at(f)} (${lang === 'en' ? 'type' : 'tipo'} ${d(f, 'type')})`));
+const list = (fs: Finding[]) => bullets(fs.map((f) => `${at(f)} (type ${d(f, 'type')})`));
 
 export const secret004: Rule = {
   id: ID,
@@ -195,13 +158,7 @@ export const secret004: Rule = {
       title: 'Private key stored in the repository',
       explain: (fs) => explain(fs, 'en'),
       fix: () => T.en.fix.map((s, i) => `${i + 1}. ${s}`).join(' '),
-      fixPrompt: (fs) => T.en.prompt(list(fs, 'en')),
-    },
-    es: {
-      title: 'Clave privada guardada en el repositorio',
-      explain: (fs) => explain(fs, 'es'),
-      fix: () => T.es.fix.map((s, i) => `${i + 1}. ${s}`).join(' '),
-      fixPrompt: (fs) => T.es.prompt(list(fs, 'es')),
+      fixPrompt: (fs) => T.en.prompt(list(fs)),
     },
   },
 };
