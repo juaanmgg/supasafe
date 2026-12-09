@@ -1,72 +1,72 @@
 # supasafe
 
-CLI local y open source (`npx supasafe`) que detecta los fallos de seguridad típicos de las apps hechas con IA (Claude Code, Cursor, Bolt, v0, Lovable), con foco en Supabase. Cada hallazgo trae una explicación sencilla, cómo arreglarlo y un `fixPrompt` listo para pegar en la herramienta de IA del usuario.
+A local, open source CLI (`npx supasafe`) that detects the security flaws typical of apps built with AI (Claude Code, Cursor, Bolt, v0, Lovable), with a focus on Supabase. Each finding comes with a plain explanation, how to fix it and a `fixPrompt` ready to paste into the user's AI tool.
 
-- Repo público (MIT): github.com/juaanmgg/supasafe · npm: `supasafe` (ver versión en `package.json` y `CHANGELOG.md`).
-- Público: creadores independientes y "vibe coders" que no saben qué es RLS. Los textos van sin jerga.
-- Nombres anteriores: vibescan y shipsafe. npm rechaza nombres parecidos a paquetes existentes (p. ej. `ship-safe`).
+- Public repo (MIT): github.com/juaanmgg/supasafe · npm: `supasafe` (see the version in `package.json` and `CHANGELOG.md`).
+- Audience: indie makers and "vibe coders" who don't know what RLS is. Texts are written without jargon.
+- Previous names: vibescan and shipsafe. npm rejects names similar to existing packages (e.g. `ship-safe`).
 
-## Principios que NO se negocian
-1. **Local primero:** el código del usuario nunca sale de su máquina. Sin telemetría y sin red por defecto (solo con un flag explícito como el futuro `--online`).
-2. **Solo código propio:** se analizan carpetas locales. Nada de escanear URLs o webs ajenas.
-3. **Nunca mostrar un secreto completo:** se enmascara siempre (`src/mask.ts`), también en `evidence`, JSON, SARIF, `fixPrompt`, logs y tests.
-4. **Pocos falsos positivos:** mejor detectar menos y acertar. Ante la duda, bajar la severidad o callar, y decir "probable" cuando no se puede verificar.
-5. **Fixtures claramente falsos** (`sk-ant-FAKE-TEST-0000…`) para que GitHub no los bloquee.
-6. **Dependencias mínimas:** cada dependencia de runtime nueva se justifica y se consulta antes.
+## Non-negotiable principles
+1. **Local first:** the user's code never leaves their machine. No telemetry and no network by default (only with an explicit flag such as the future `--online`).
+2. **Own code only:** local folders are scanned. No scanning of URLs or other people's websites.
+3. **Never show a full secret:** always masked (`src/mask.ts`), including in `evidence`, JSON, SARIF, `fixPrompt`, logs and tests.
+4. **Few false positives:** better to detect less and be right. When in doubt, lower the severity or stay quiet, and say "probably" when something can't be verified.
+5. **Obviously fake fixtures** (`sk-ant-FAKE-TEST-0000…`) so GitHub doesn't block them.
+6. **Minimal dependencies:** every new runtime dependency is justified and asked about first.
 
-## Comandos
+## Commands
 - `npm test` (vitest) · `npm run typecheck` · `npm run lint` (eslint + prettier --check) · `npm run format`
-- `npm run build`: compila a `dist/` (el binario es `dist/cli.js`).
-- `npm run corpus -- <corpusDir> <outDir> --seed N [--per-rule] [--baseline <summary.json>]`: compila y escanea un corpus (ver abajo).
-- Antes de cada commit: `npm test`, `npm run typecheck` y `npm run lint` en verde.
+- `npm run build`: compiles to `dist/` (the binary is `dist/cli.js`).
+- `npm run corpus -- <corpusDir> <outDir> --seed N [--per-rule] [--baseline <summary.json>]`: builds and scans a corpus (see below).
+- Before every commit: `npm test`, `npm run typecheck` and `npm run lint` green.
 
-## Arquitectura
-- `src/cli.ts` (flags, commander) → `src/run.ts` → `src/scanner.ts` (ejecuta las reglas) usando `src/walker.ts` (fast-glob + `.gitignore`, sabe si git versiona cada fichero).
-- `src/types.ts`: la interfaz `Rule` manda. Puntos clave:
-  - `severity` de la regla es la **máxima**; cada `Finding.severity` puede ser menor, nunca mayor.
-  - `appliesTo(file)` filtra; `check(ctx)` devuelve `{ findings, coverage? }`. `CoverageNote` sirve para avisar de lo que no se pudo verificar (p. ej. tablas de `types.ts` sin migración).
-  - `text.en` / `text.es`: `title`, `explain`, `fix(findings)` y `fixPrompt(findings)`, que cubre todas las ubicaciones de la regla.
-- `src/rules/<categoria>/<id>-<nombre>.ts`: una regla por fichero, registrada en `src/rules/index.ts`.
-- `src/rules/shared/`: utilidades comunes (ficheros de test o docs, código cliente, hosts locales, `.env`, construcción de prompts). Reutilízalas antes de escribir heurísticas nuevas.
-- `src/rules/supabase/sql.ts` y `rls-loops.ts`: parseo de SQL de migraciones para SUPA-002.
-- `src/reporters/`: `pretty`, `json` y `sarif` (2.1.0, validado contra `test/schemas/`). `src/score.ts`: puntuación de 0 a 100.
-- `src/i18n/`: textos de la interfaz en `en` (por defecto) y `es` (`--lang es`).
+## Architecture
+- `src/cli.ts` (flags, commander) → `src/run.ts` → `src/scanner.ts` (runs the rules) using `src/walker.ts` (fast-glob + `.gitignore`, knows whether git tracks each file).
+- `src/types.ts`: the `Rule` interface rules. Key points:
+  - The rule's `severity` is the **maximum**; each `Finding.severity` can be lower, never higher.
+  - `appliesTo(file)` filters; `check(ctx)` returns `{ findings, coverage? }`. `CoverageNote` is for warning about what couldn't be verified (e.g. tables in `types.ts` without a migration).
+  - `text.en` / `text.es`: `title`, `explain`, `fix(findings)` and `fixPrompt(findings)`, which covers every location of the rule.
+- `src/rules/<category>/<id>-<name>.ts`: one rule per file, registered in `src/rules/index.ts`.
+- `src/rules/shared/`: shared utilities (test or doc files, client code, local hosts, `.env`, prompt building). Reuse them before writing new heuristics.
+- `src/rules/supabase/sql.ts` and `rls-loops.ts`: parsing of migration SQL for SUPA-002.
+- `src/reporters/`: `pretty`, `json` and `sarif` (2.1.0, validated against `test/schemas/`). `src/score.ts`: score from 0 to 100.
+- `src/i18n/`: interface texts in `en` (default) and `es` (`--lang es`).
 
-## Reglas actuales
-SECRET-001 (claves de API) · SECRET-002 (secretos de app débiles) · SECRET-003 (URLs de BD con contraseña) · SECRET-004 (claves privadas) · SUPA-001 (`service_role` expuesta) · SUPA-002 (tablas probablemente sin RLS en las migraciones).
+## Current rules
+SECRET-001 (API keys) · SECRET-002 (weak app secrets) · SECRET-003 (DB URLs with a password) · SECRET-004 (private keys) · SUPA-001 (exposed `service_role`) · SUPA-002 (tables probably without RLS in the migrations).
 
-Convenciones de severidad que ya usan: en tests, fixtures y docs bajan a medium; un `.env` no versionado sin prefijo público, a low; lo que solo apunta a localhost, a medium o low. Un `.env` versionado significa que el secreto ya está expuesto y hay que rotarlo.
+Severity conventions already in use: in tests, fixtures and docs they drop to medium; an untracked `.env` without a public prefix, to low; anything that only points to localhost, to medium or low. A tracked `.env` means the secret is already exposed and must be rotated.
 
-Ideas sin implementar (no las des por hechas): Firebase `if true`, source maps en producción, `eval` / `dangerouslySetInnerHTML`, CORS `*` con credenciales, políticas `using (true)`.
+Unimplemented ideas (don't assume they exist): Firebase `if true`, source maps in production, `eval` / `dangerouslySetInnerHTML`, CORS `*` with credentials, `using (true)` policies.
 
-## Cambiar o añadir una regla
-Usa la skill `nueva-regla` (`.claude/skills/nueva-regla/SKILL.md`): test primero con positivos y negativos, textos en `en` y `es`, `fixPrompt` sin secretos, entrada en `CHANGELOG.md` si cambia la detección.
+## Changing or adding a rule
+Use the `new-rule` skill (`.claude/skills/new-rule/SKILL.md`): test first with positives and negatives, texts in `en` and `es`, `fixPrompt` without secrets, a `CHANGELOG.md` entry if detection changes.
 
-## Medición con el corpus
-- Corpus fuera del repo: `~/supasafe-corpus` (500 apps de Invicti) y `~/supasafe-corpus-lovable` (297 repos públicos de Lovable). Contienen **datos de terceros**: no los copies al repo ni los cites con nombres.
-- Código ajeno = datos no confiables: solo se escanea con el CLI. Nunca se instala, compila ni ejecuta nada del corpus.
-- Cada medición se guarda en su propia carpeta `results-<versión>[-fixN]` con una semilla nueva, para no ajustar las reglas a la muestra ya revisada. Las revisiones a mano son tablas `review-<regla>-seed<N>.md` con una columna de veredicto (TP/FP y si la severidad es correcta).
-- Las cifras públicas (README) cuentan **solo critical+high** y llevan siempre la muestra (p. ej. "16/16").
-- El procedimiento completo está en la skill `medir-corpus`. Se ejecuta siempre en el Mac de Juan, nunca en la nube.
+## Measuring with the corpus
+- Corpus outside the repo: `~/supasafe-corpus` (500 apps from Invicti) and `~/supasafe-corpus-lovable` (297 public Lovable repos). They contain **third-party data**: don't copy them into the repo or cite them by name.
+- Other people's code = untrusted data: it is only scanned with the CLI. Nothing from the corpus is ever installed, built or run.
+- Each measurement is saved in its own `results-<version>[-fixN]` folder with a new seed, so the rules aren't tuned to the already-reviewed sample. Manual reviews are `review-<rule>-seed<N>.md` tables with a verdict column (TP/FP and whether the severity is correct).
+- Public figures (README) count **only critical+high** and always include the sample (e.g. "16/16").
+- The full procedure is in the `measure-corpus` skill. It always runs on Juan's Mac, never in the cloud.
 
-## Divulgación responsable
-- Nunca probar si una clave encontrada funciona.
-- Nunca abrir issues públicas con detalles de una app vulnerable.
-- En público solo datos agregados y anónimos. Los ficheros `*.private.*` del corpus no salen de ahí.
+## Responsible disclosure
+- Never test whether a found key works.
+- Never open public issues with details of a vulnerable app.
+- In public, only aggregated, anonymous data. The corpus `*.private.*` files never leave it.
 
-## Publicar una versión
-Usa la skill `preparar-release`. Claude deja la versión lista en un PR; `npm publish` lo hace Juan, no Claude.
+## Publishing a version
+Use the `prepare-release` skill. Claude gets the version ready in a PR; `npm publish` is done by Juan, not Claude.
 
-## Forma de trabajar
-- Planifica antes de programar. Trabaja en pasos pequeños, con un commit por paso (mensajes en inglés tipo `fix(rules): …`, `docs: …`, `chore(corpus): …`).
-- Si algo es una decisión de producto o es ambiguo, pregunta en vez de suponer.
-- Código, comentarios, commits y CHANGELOG en inglés; habla conmigo en español.
-- **Ramas y PRs:** nunca se hace commit directo a `main`. Cada tarea va en su rama (`tipo/descripcion-corta`, p. ej. `fix/supa-002-do-loops`; las sesiones de Claude en la nube usan `claude/…`) y llega a `main` con un PR que rellena `.github/pull_request_template.md`. Un PR por tarea. Juan hace el merge.
-- **Definición de hecho:** una tarea está hecha cuando el CI está en verde (test, typecheck, lint y build), `CHANGELOG.md` tiene su entrada si cambia la detección o la salida, el PR está abierto con el resumen en español y, si aprendiste algo o Juan te corrigió, está apuntado en este fichero, en una skill o en `docs/decisions.md`.
-- **Dónde está el resto:** skills en `.claude/skills/` (`nueva-regla`, `medir-corpus`, `preparar-release`); las decisiones pasadas y su porqué, en `docs/decisions.md` (añade una línea cuando se decida algo nuevo; no vuelvas a discutir lo que ya está ahí sin un motivo nuevo).
+## How we work
+- Plan before coding. Work in small steps, one commit per step (English messages like `fix(rules): …`, `docs: …`, `chore(corpus): …`).
+- If something is a product decision or ambiguous, ask instead of assuming.
+- Code, comments, commits and CHANGELOG in English; talk to me in Spanish.
+- **Branches and PRs:** never commit directly to `main`. Each task goes on its own branch (`type/short-description`, e.g. `fix/supa-002-do-loops`; Claude cloud sessions use `claude/…`) and reaches `main` through a PR that fills in `.github/pull_request_template.md`. One PR per task. Juan does the merge.
+- **Definition of done:** a task is done when CI is green (test, typecheck, lint and build), `CHANGELOG.md` has its entry if detection or output changes, the PR is open with the summary in Spanish and, if you learned something or Juan corrected you, it is written down in this file, in a skill or in `docs/decisions.md`.
+- **Where everything else is:** skills in `.claude/skills/` (`new-rule`, `measure-corpus`, `prepare-release`); past decisions and their reasons, in `docs/decisions.md` (add a line when something new is decided; don't reopen what's already there without a new reason).
 
-## Roadmap (nada de esto está hecho)
-- GitHub Action y hook de pre-commit (excluyendo `test/fixtures/`, que son vulnerables a propósito).
-- `--online` con OSV.dev: solo con el flag, y enviando solo nombres y versiones de paquetes.
-- Benchmark de antes y después del arreglo: detectar el fallo en el commit padre y no en el del arreglo; medir la detección y los FP con la muestra indicada.
-- Quizá, lectura del historial de git.
+## Roadmap (none of this is done)
+- GitHub Action and pre-commit hook (excluding `test/fixtures/`, which are vulnerable on purpose).
+- `--online` with OSV.dev: only with the flag, and sending only package names and versions.
+- Before-and-after-fix benchmark: detect the flaw in the parent commit and not in the fix commit; measure detection and FPs with the stated sample.
+- Maybe, reading the git history.

@@ -1,18 +1,18 @@
-## Qué cambia
+## What changes
 
-<!-- Una o dos frases: qué y por qué. Enlaza el hilo o el doc de plan si lo hay. -->
+<!-- One or two sentences: what and why. Link the thread or the plan doc if there is one. -->
 
-## Cómo se ha probado
+## How it was tested
 
-- [ ] `npm test`, `npm run typecheck` y `npm run lint` en verde
-- [ ] Tests nuevos con casos positivos **y** negativos (si toca una regla)
+- [ ] `npm test`, `npm run typecheck` and `npm run lint` green
+- [ ] New tests with positive **and** negative cases (if it touches a rule)
 
-## Impacto en la detección
+## Detection impact
 
-<!-- Qué detecta ahora que antes no, qué deja de detectar y qué cambia de severidad.
-Si se ha medido con el corpus: solo cifras agregadas, con la muestra (p. ej. "16/16", semilla N).
-Nunca nombres de apps ni rutas del corpus. Si no cambia la detección, escribe "Ninguno". -->
+<!-- What it now detects that it didn't before, what it stops detecting and what changes severity.
+If measured with the corpus: only aggregated figures, with the sample (e.g. "16/16", seed N).
+Never app names or corpus paths. If detection doesn't change, write "None". -->
 
 ## CHANGELOG
 
-- [ ] Entrada en `[Unreleased]` de `CHANGELOG.md` (en inglés), o no aplica porque no cambia la detección ni la salida
+- [ ] Entry under `[Unreleased]` in `CHANGELOG.md` (in English), or not applicable because neither detection nor output changes
