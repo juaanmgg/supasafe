@@ -69,7 +69,7 @@ If lint fails only on formatting, run `npm run format` and run `npm run lint` ag
 
 ## 6. Measure (if the rule is new or the change is big)
 
-Use the `measure-corpus` skill. It runs on Juan's Mac; only aggregated figures go in the PR.
+Use the `measure-corpus` skill. It runs on Juan's PC; only aggregated figures go in the PR.
 
 ## 7. PR
 

@@ -7,22 +7,24 @@ description: Measure with the corpus of real apps whether a supasafe rule detect
 
 The corpus is **third-party** code. These rules are not negotiable:
 
-- It lives outside the repo, on Juan's Mac: `~/supasafe-corpus` (500 "vibe-coded" apps) and
-  `~/supasafe-corpus-lovable` (297 public Lovable + Supabase repos).
+- It lives outside the repo, on Juan's Windows PC: `C:\Users\merga\Documents\supasafe-corpus` (500
+  "vibe-coded" apps) and `C:\Users\merga\Documents\supasafe-corpus-lovable` (297 public Lovable +
+  Supabase repos). Both were copied from the Mac on 2026-12-10 with their earlier `results-*`.
 - It is only read with the supasafe CLI. **Nothing** from the corpus is ever installed, built or run.
 - It is never copied to the repo, the cloud or a thread. Apps, repos and paths are not cited by name.
 - Never test whether a found key works.
 - The `*.private.*` files (e.g. `repos.private.json`) never leave their folder.
 
-That's why the measurement **always runs on Juan's Mac** (Remote Control), never in the cloud.
+That's why the measurement **always runs on Juan's PC**, never in the cloud.
 Only aggregated figures are received in the cloud.
 
 ## 1. Prepare
 
-```bash
-cd ~/Developer/supasafe
-git fetch origin && git checkout <branch-of-the-change>
+```powershell
+cd C:\Users\merga\Documents\supasafe
+git fetch origin; git checkout <branch-of-the-change>
 npm ci
+$c = 'C:\Users\merga\Documents'
 ```
 
 Pick a **new seed** (don't reuse one from a previous review, so the rule isn't tuned to an
@@ -34,23 +36,25 @@ already-seen sample). The used ones are in `scripts/corpus-reviews.json` and in 
 One results folder per measurement: `results-<version>[-fixN]`. `--baseline` compares with the
 previous measurement.
 
-```bash
+```powershell
 # "Vibe-coded" corpus
-npm run corpus -- ~/supasafe-corpus/corpus/apps ~/supasafe-corpus/results-<version> \
-  --seed <N> --per-rule --baseline ~/supasafe-corpus/results-<previous>/summary.json
+npm run corpus -- "$c\supasafe-corpus\corpus\apps" "$c\supasafe-corpus\results-<version>" `
+  --seed <N> --per-rule --baseline "$c\supasafe-corpus\results-<previous>\summary.json"
 
 # Lovable corpus (its folders aren't named model-N)
-npm run corpus -- ~/supasafe-corpus-lovable/apps ~/supasafe-corpus-lovable/results-<version> \
-  --seed <N> --per-rule --no-models --baseline ~/supasafe-corpus-lovable/results-<previous>/summary.json
+npm run corpus -- "$c\supasafe-corpus-lovable\apps" "$c\supasafe-corpus-lovable\results-<version>" `
+  --seed <N> --per-rule --no-models --baseline "$c\supasafe-corpus-lovable\results-<previous>\summary.json"
 ```
 
 Check the real paths with `ls` first; if there is no previous measurement, drop `--baseline`.
+If an app shows up as an error ("Command failed") on the first pass, scan again: on Windows the
+first cold read of a big app can go over the time limit.
 If only one rule changed, `--rule <ID>` draws the sample for that rule.
 
 ## 3. Review by hand
 
 - For each rule touched, create `review-<rule>-seed<N>.md` inside the results folder (not in the
-  repo), with a table: finding, file:line (from the corpus, it stays on the Mac), verdict
+  repo), with a table: finding, file:line (from the corpus, it stays on the PC), verdict
   `TP`/`FP`, correct severity?, note.
 - Look at each finding in its context (a few lines around it). When in doubt, it's an FP.
 - Also review what **disappeared** compared with the baseline: if they were TPs, it's a regression.

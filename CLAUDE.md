@@ -43,11 +43,11 @@ Unimplemented ideas (don't assume they exist): Firebase `if true`, source maps i
 Use the `new-rule` skill (`.claude/skills/new-rule/SKILL.md`): test first with positives and negatives, English texts, `fixPrompt` without secrets, a `CHANGELOG.md` entry if detection changes.
 
 ## Measuring with the corpus
-- Corpus outside the repo: `~/supasafe-corpus` (500 apps from Invicti) and `~/supasafe-corpus-lovable` (297 public Lovable repos). They contain **third-party data**: don't copy them into the repo or cite them by name.
+- Corpus outside the repo, on Juan's Windows PC: `C:\Users\merga\Documents\supasafe-corpus` (500 apps from Invicti) and `C:\Users\merga\Documents\supasafe-corpus-lovable` (297 public Lovable repos). They contain **third-party data**: don't copy them into the repo or cite them by name.
 - Other people's code = untrusted data: it is only scanned with the CLI. Nothing from the corpus is ever installed, built or run.
 - Each measurement is saved in its own `results-<version>[-fixN]` folder with a new seed, so the rules aren't tuned to the already-reviewed sample. Manual reviews are `review-<rule>-seed<N>.md` tables with a verdict column (TP/FP and whether the severity is correct).
 - Public figures (README) count **only critical+high** and always include the sample (e.g. "16/16").
-- The full procedure is in the `measure-corpus` skill. It always runs on Juan's Mac, never in the cloud.
+- The full procedure is in the `measure-corpus` skill. It always runs on Juan's computer (his Windows PC since 2026-12-10; before that, his Mac), never in the cloud.
 
 ## Responsible disclosure
 - Never test whether a found key works.
