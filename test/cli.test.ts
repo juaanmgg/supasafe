@@ -10,15 +10,14 @@ function captureIo() {
 }
 
 describe('parseArgs', () => {
-  it('defaults to the current folder, pretty output and English', () => {
-    expect(parseArgs([], captureIo().io)).toEqual({ path: '.', format: 'pretty', lang: 'en' });
+  it('defaults to the current folder and pretty output', () => {
+    expect(parseArgs([], captureIo().io)).toEqual({ path: '.', format: 'pretty' });
   });
 
-  it('reads path, --json and --lang', () => {
-    expect(parseArgs(['./app', '--json', '--lang', 'es'], captureIo().io)).toEqual({
+  it('reads path and --json', () => {
+    expect(parseArgs(['./app', '--json'], captureIo().io)).toEqual({
       path: './app',
       format: 'json',
-      lang: 'es',
     });
   });
 
@@ -35,8 +34,8 @@ describe('parseArgs', () => {
     expect(() => parseArgs(['--format', 'xml'], captureIo().io)).toThrow();
   });
 
-  it('rejects unsupported languages', () => {
-    expect(() => parseArgs(['--lang', 'fr'], captureIo().io)).toThrow();
+  it('has no --lang option: the report is English only', () => {
+    expect(() => parseArgs(['--lang', 'es'], captureIo().io)).toThrow();
   });
 });
 

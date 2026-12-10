@@ -2,7 +2,6 @@ import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Command, CommanderError, Option } from 'commander';
 import { TOOL_NAME, VERSION } from './meta.js';
-import { LANGS, type Lang } from './types.js';
 import { scan } from './scanner.js';
 import { hasBlockingFindings } from './score.js';
 import { buildReport } from './reporters/report.js';
@@ -16,7 +15,6 @@ export type Format = (typeof FORMATS)[number];
 export interface CliOptions {
   path: string;
   format: Format;
-  lang: Lang;
 }
 
 export interface Io {
@@ -52,17 +50,16 @@ export function parseArgs(args: string[], io: Io = defaultIo): CliOptions {
         .default('pretty'),
     )
     .option('--json', 'output results as JSON (same as --format json)', false)
-    .addOption(new Option('--lang <lang>', 'language for the report').choices(LANGS).default('en'))
     .exitOverride()
     .configureOutput({ writeOut: io.stdout, writeErr: io.stderr });
 
   program.parse(args, { from: 'user' });
-  const opts = program.opts<{ json: boolean; format: Format; lang: Lang }>();
+  const opts = program.opts<{ json: boolean; format: Format }>();
   if (opts.json && opts.format !== 'pretty' && opts.format !== 'json') {
     program.error(`error: --json cannot be combined with --format ${opts.format}`);
   }
   const [path = '.'] = program.args;
-  return { path, format: opts.json ? 'json' : opts.format, lang: opts.lang };
+  return { path, format: opts.json ? 'json' : opts.format };
 }
 
 function validatePath(path: string): string {
@@ -90,13 +87,13 @@ export async function run(args: string[], io: Io = defaultIo): Promise<number> {
 
   try {
     const result = await scan(options.path);
-    const report = buildReport(result, options.lang);
+    const report = buildReport(result, 'en');
     io.stdout(
       options.format === 'json'
         ? renderJson(report)
         : options.format === 'sarif'
-          ? renderSarif(report, options.lang)
-          : `${renderPretty(report, { lang: options.lang, color: io.color ?? false, width: io.width })}\n`,
+          ? renderSarif(report, 'en')
+          : `${renderPretty(report, { lang: 'en', color: io.color ?? false, width: io.width })}\n`,
     );
     return hasBlockingFindings(result.findings) ? EXIT_FINDINGS : EXIT_OK;
   } catch (err) {

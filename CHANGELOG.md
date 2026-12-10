@@ -30,6 +30,10 @@ All notable changes to supasafe are documented here. The format follows
 - **SECRET-002**: in test files, values that say they are for tests (`test-secret`…) are low instead
   of medium. A password next to a real email in a local maintenance script is medium instead of low.
 
+### Removed
+
+- The Spanish report (`--lang es`) and the `--lang` option: the CLI is English only.
+
 ### Fixed
 
 - **SUPA-001** ignores made-up `service_role` JWTs: only tokens issued by Supabase, with a project

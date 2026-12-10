@@ -154,7 +154,7 @@ const pct1 = (x) => `${(100 * x).toFixed(1)}%`;
 
 /** Precision measured by hand on random samples, with exact 95% Clopper-Pearson intervals. */
 function precisionSection(reviewsPath) {
-  const lines = ['## Precisión revisada a mano (hand-reviewed precision)', ''];
+  const lines = ['## Hand-reviewed precision', ''];
   if (!existsSync(reviewsPath)) {
     return [...lines, `No reviews file at \`${reviewsPath}\`.`];
   }

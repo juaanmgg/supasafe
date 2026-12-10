@@ -23,7 +23,7 @@ function fakeRule(id: string, severity: Rule['severity'], ext: string): Rule {
       findings: files.map((f) => ({ ruleId: id, file: f.path, line: 1 })),
       coverage: files.length === 0 ? [{ ruleId: id, key: 'nothing' }] : [],
     }),
-    text: { en: text, es: text },
+    text: { en: text },
   };
 }
 

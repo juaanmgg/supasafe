@@ -8,12 +8,6 @@ export const VERDICTS: Record<Lang, Record<'off' | 'open' | 'none' | 'ok', strin
     none: 'RLS on, no policies: safe, but your website cannot use this table',
     ok: 'OK: RLS on, with policies',
   },
-  es: {
-    off: 'RLS DESACTIVADO: cualquiera con tu clave pública puede leer y cambiar todo. Arréglalo primero',
-    open: 'RLS activado, pero una política deja pasar a todos (true): mira si debe ser público',
-    none: 'RLS activado, sin políticas: es seguro, pero tu web no puede usar esta tabla',
-    ok: 'OK: RLS activado, con políticas',
-  },
 };
 
 const HOW: Record<Lang, string[]> = {
@@ -21,11 +15,6 @@ const HOW: Record<Lang, string[]> = {
     '-- Supabase dashboard > SQL Editor > New query: paste this and click Run. It only reads, it changes nothing.',
     '-- If a table says RLS OFF, ask your AI tool for a new migration that enables RLS on it',
     '-- and adds policies so each user can only see and change their own rows.',
-  ],
-  es: [
-    '-- Panel de Supabase > SQL Editor > New query: pega esto y pulsa Run. Solo lee, no cambia nada.',
-    '-- Si una tabla dice RLS DESACTIVADO, pide a tu herramienta de IA una migración nueva que active',
-    '-- el RLS en ella y añada políticas para que cada usuario solo vea y cambie sus propias filas.',
   ],
 };
 
