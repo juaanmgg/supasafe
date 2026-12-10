@@ -59,6 +59,8 @@ type Event =
       index: number;
     }
   | { kind: 'rls'; key: string; enabled: boolean; index: number }
+  /** RLS changed on every table of a schema that exists at that point (a loop over pg_tables). */
+  | { kind: 'rls-all'; schema: string; enabled: boolean; index: number }
   | { kind: 'drop'; key: string; index: number }
   | { kind: 'rename'; key: string; to: string; index: number };
 
@@ -86,12 +88,14 @@ function keyOf(raw: string): { key: string; schema: string; table: string } {
 }
 
 function eventsOf(file: SourceFile): Event[] {
-  const { text, dollarRanges } = prepareSql(file.content);
+  const { text, dollarRanges, quotedRanges } = prepareSql(file.content);
   const events: Event[] = [];
+  // "create table" written inside a quoted name, e.g. create policy "Users can create table rows".
+  const quoted = (m: RegExpMatchArray) => inRanges(m.index!, quotedRanges);
 
   for (const m of text.matchAll(CREATE)) {
     // Ignore temp tables and "create table" inside function bodies.
-    if (m[1] || inRanges(m.index, dollarRanges)) continue;
+    if (m[1] || inRanges(m.index, dollarRanges) || quoted(m)) continue;
     const { key } = keyOf(m[3]!);
     events.push({
       kind: 'create',
@@ -104,6 +108,7 @@ function eventsOf(file: SourceFile): Event[] {
     });
   }
   for (const m of text.matchAll(ALTER_RLS)) {
+    if (quoted(m)) continue;
     events.push({
       kind: 'rls',
       key: keyOf(m[1]!).key,
@@ -112,8 +117,18 @@ function eventsOf(file: SourceFile): Event[] {
     });
   }
   // execute format('alter table public.%I enable row level security', t) in a DO loop.
-  for (const e of rlsInDoLoops(text, dollarRanges)) events.push({ kind: 'rls', ...e });
+  for (const e of rlsInDoLoops(text, dollarRanges)) {
+    if (e.key.endsWith('.*'))
+      events.push({
+        kind: 'rls-all',
+        schema: e.key.slice(0, -2),
+        enabled: e.enabled,
+        index: e.index,
+      });
+    else events.push({ kind: 'rls', ...e });
+  }
   for (const m of text.matchAll(RENAME)) {
+    if (quoted(m)) continue;
     const from = keyOf(m[1]!);
     events.push({
       kind: 'rename',
@@ -123,6 +138,7 @@ function eventsOf(file: SourceFile): Event[] {
     });
   }
   for (const m of text.matchAll(DROP)) {
+    if (quoted(m)) continue;
     const list = m[1]!.replace(/\b(?:cascade|restrict)\b/gi, '');
     for (const name of list.match(new RegExp(QUALIFIED, 'g')) ?? []) {
       events.push({ kind: 'drop', key: keyOf(name).key, index: m.index });
@@ -176,7 +192,7 @@ function replay(migrations: SourceFile[], loose: SourceFile[], other: SourceFile
     // creates the table may well have run after it. Give the table the benefit of the doubt.
     const isOther = otherFiles.has(file.path);
     for (const e of eventsOf(file)) {
-      const t = tables.get(e.key);
+      const t = 'key' in e ? tables.get(e.key) : undefined;
       if (e.kind === 'create') {
         // "create table if not exists" on an existing table changes nothing.
         if (!t && !(isLoose && droppedByMigration.has(e.key))) {
@@ -197,6 +213,13 @@ function replay(migrations: SourceFile[], loose: SourceFile[], other: SourceFile
           t.rls = e.enabled;
           t.disabled = !e.enabled;
         } else rlsBeforeCreate.set(e.key, e.enabled);
+      } else if (e.kind === 'rls-all') {
+        // Only the tables that exist when the loop runs: a later "create table" starts without RLS.
+        for (const [key, table] of tables) {
+          if (!key.startsWith(`${e.schema}.`)) continue;
+          table.rls = e.enabled;
+          table.disabled = !e.enabled;
+        }
       } else if (e.kind === 'drop') {
         tables.delete(e.key);
         rlsBeforeCreate.delete(e.key);
