@@ -229,20 +229,15 @@ describe('SUPA-001 in any file of the repository', () => {
     expect(res[0]?.evidence).not.toContain(SERVICE_JWT);
   });
 
-  it.each(['en', 'es'] as const)(
-    'explains that a public variable ends up in the website (%s)',
-    (lang) => {
-      const fs = findings({ '.env': `VITE_SUPABASE_SERVICE_ROLE_KEY=${SERVICE_JWT}` });
-      const text = supa001.text[lang];
-      const explain = typeof text.explain === 'function' ? text.explain(fs) : text.explain;
-      expect(explain).toMatch(
-        lang === 'en' ? /\.env: .*ends up in the website/ : /\.env: .*acaba en la web/,
-      );
-      expect(text.fix(fs)).toMatch(/^1\. (Rotate|Rota)/);
-      expect(text.fix(fs)).toMatch(/VITE_, NEXT_PUBLIC_, REACT_APP_/);
-      expect(text.fixPrompt(fs)).not.toContain(SERVICE_JWT);
-    },
-  );
+  it('explains that a public variable ends up in the website', () => {
+    const fs = findings({ '.env': `VITE_SUPABASE_SERVICE_ROLE_KEY=${SERVICE_JWT}` });
+    const text = supa001.text.en;
+    const explain = typeof text.explain === 'function' ? text.explain(fs) : text.explain;
+    expect(explain).toMatch(/\.env: .*ends up in the website/);
+    expect(text.fix(fs)).toMatch(/^1\. Rotate/);
+    expect(text.fix(fs)).toMatch(/VITE_, NEXT_PUBLIC_, REACT_APP_/);
+    expect(text.fixPrompt(fs)).not.toContain(SERVICE_JWT);
+  });
 
   it('the server fix explains how to keep the key out of each kind of file', () => {
     const fs = findings({
@@ -255,7 +250,7 @@ describe('SUPA-001 in any file of the repository', () => {
     expect(fix).toContain('Supabase Vault');
     expect(fix).toContain('git rm --cached');
     expect(fix).not.toContain('anon/publishable');
-    const prompt = supa001.text.es.fixPrompt(fs);
+    const prompt = supa001.text.en.fixPrompt(fs);
     expect(prompt).toContain('vault.decrypted_secrets');
     expect(prompt).not.toContain(SERVICE_JWT);
   });
@@ -321,28 +316,23 @@ describe('SUPA-001 in Node scripts (repo root and scripts/)', () => {
     expect(usesSupabaseInBrowser(files)).toBe(false);
   });
 
-  it.each(['en', 'es'] as const)(
-    'gives the server fix, without moving code to a backend (%s)',
-    (lang) => {
-      const fs = findings({ 'apply.mjs': SCRIPT });
-      const text = supa001.text[lang];
-      const fix = text.fix(fs);
-      const prompt = text.fixPrompt(fs);
-      const explain = typeof text.explain === 'function' ? text.explain(fs) : text.explain;
-      expect(fix).toMatch(/^1\. (Rotate|Rota)/);
-      expect(fix).toContain('process.env');
-      expect(prompt).toMatch(
-        /^(Before changing any code, remind me to rotate|Antes de tocar el código, recuérdame que rote)/,
-      );
-      expect(prompt).toContain('process.env');
-      expect(prompt).toContain('apply.mjs:2');
-      expect(prompt).not.toContain(SERVICE_JWT);
-      for (const t of [fix, prompt, explain]) {
-        expect(t).not.toMatch(/Edge Function|backend|functions\.invoke|anon\/publishable/);
-      }
-      expect(explain).toMatch(/repository|repositorio/);
-    },
-  );
+  it('gives the server fix, without moving code to a backend', () => {
+    const fs = findings({ 'apply.mjs': SCRIPT });
+    const text = supa001.text.en;
+    const fix = text.fix(fs);
+    const prompt = text.fixPrompt(fs);
+    const explain = typeof text.explain === 'function' ? text.explain(fs) : text.explain;
+    expect(fix).toMatch(/^1\. Rotate/);
+    expect(fix).toContain('process.env');
+    expect(prompt).toMatch(/^Before changing any code, remind me to rotate/);
+    expect(prompt).toContain('process.env');
+    expect(prompt).toContain('apply.mjs:2');
+    expect(prompt).not.toContain(SERVICE_JWT);
+    for (const t of [fix, prompt, explain]) {
+      expect(t).not.toMatch(/Edge Function|backend|functions\.invoke|anon\/publishable/);
+    }
+    expect(explain).toMatch(/repository|repositorio/);
+  });
 
   it('mixes both fixes when there are browser and script findings', () => {
     const fs = findings({
@@ -390,28 +380,23 @@ describe('SUPA-001 never leaks the secret', () => {
     expect(finding?.evidence).toContain('****…');
   });
 
-  it.each(['en', 'es'] as const)('fix and fixPrompt start with rotating the key (%s)', (lang) => {
-    const text = supa001.text[lang];
-    expect(text.fix([finding!])).toMatch(/^1\. (Rotate|Rota)/);
+  it('fix and fixPrompt start with rotating the key', () => {
+    const text = supa001.text.en;
+    expect(text.fix([finding!])).toMatch(/^1\. Rotate/);
     const prompt = text.fixPrompt([finding!]);
-    expect(prompt).toMatch(
-      /^(Before changing any code, remind me to rotate|Antes de tocar el código, recuérdame que rote)/,
-    );
+    expect(prompt).toMatch(/^Before changing any code, remind me to rotate/);
     expect(prompt).toContain(finding!.details!.masked!);
     expect(prompt).toContain('src/lib/supabase.ts');
     expect(prompt).not.toContain(SERVICE_JWT);
   });
 
-  it.each(['en', 'es'] as const)(
-    'the fixPrompt forbids exposing the key through public env vars (%s)',
-    (lang) => {
-      const prompt = supa001.text[lang].fixPrompt([finding!]);
-      expect(prompt).toMatch(
-        /(never give it|no le pongas nunca) (a|el prefijo) VITE_, NEXT_PUBLIC_, REACT_APP_/,
-      );
-      expect(prompt).toContain('Edge Function');
-    },
-  );
+  it('the fixPrompt forbids exposing the key through public env vars', () => {
+    const prompt = supa001.text.en.fixPrompt([finding!]);
+    expect(prompt).toMatch(
+      /(never give it|no le pongas nunca) (a|el prefijo) VITE_, NEXT_PUBLIC_, REACT_APP_/,
+    );
+    expect(prompt).toContain('Edge Function');
+  });
 });
 
 describe('SUPA-001 on the fixtures', () => {

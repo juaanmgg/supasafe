@@ -216,100 +216,11 @@ function fixPromptEn(fs: Finding[]): string {
   return parts.join('\n');
 }
 
-// ---------------------------------------------------------------- Spanish
-
-function fixEs(fs: Finding[]): string {
-  const { browser, server } = split(fs);
-  const steps = [
-    'Revoca (borra) ahora la clave expuesta en el panel del proveedor y crea una nueva.',
-  ];
-  if (browser.length > 0) {
-    const scope =
-      server.length > 0
-        ? `Para el código que se ejecuta en el navegador (${where(browser)}): `
-        : '';
-    steps.push(
-      scoped(
-        scope,
-        `no pongas la nueva clave en el código del navegador, ni siquiera mediante una variable ` +
-          'de entorno. En Vite, Next.js y Create React App, las variables que empiezan por VITE_, ' +
-          'NEXT_PUBLIC_ o REACT_APP_ se copian dentro de tu web, así que la clave seguiría siendo pública.',
-      ),
-      'Mueve la llamada al proveedor a un backend: una Supabase Edge Function o una ruta de API de tu ' +
-        'servidor. Guarda ahí la clave como secreto del servidor (por ejemplo con "supabase secrets set").',
-      'Haz que tu frontend llame a ese backend en lugar de llamar directamente al proveedor.',
-    );
-  }
-  if (server.length > 0) {
-    const scope =
-      browser.length > 0 ? `Para el código que se ejecuta en el servidor (${where(server)}): ` : '';
-    steps.push(
-      scoped(
-        scope,
-        `guarda la nueva clave en un fichero .env que esté en .gitignore y léela desde una ` +
-          'variable de entorno. No le pongas a esa variable el prefijo VITE_, NEXT_PUBLIC_ ni REACT_APP_.',
-      ),
-      'Añade la misma variable en la configuración de servidor de tu hosting.',
-    );
-  }
-  return steps.map((s, i) => `${i + 1}. ${s}`).join(' ');
-}
-
-function fixPromptEs(fs: Finding[]): string {
-  const { browser, server } = split(fs);
-  const parts = [
-    'Antes de tocar el código, recuérdame que revoque estas claves de API expuestas en el panel de ' +
-      'cada proveedor y cree otras nuevas: ya han estado expuestas, así que quitarlas del código no es suficiente.\n' +
-      bullets(
-        uniqueBy(fs, 'masked').map(
-          (f) =>
-            `Clave de ${d(f, 'provider')} que empieza por ${d(f, 'masked')}: ${d(f, 'dashboard')}`,
-        ),
-      ),
-    'Después arregla el código.',
-  ];
-  if (browser.length > 0) {
-    parts.push(
-      'Estos ficheros se ejecutan en el navegador, así que la clave no puede estar en ellos de ninguna forma:\n' +
-        bullets(browser.map((f) => `${at(f)} (${d(f, 'provider')})`)) +
-        '\nPara ellos:\n' +
-        `1. Mueve cada llamada a ${andList(browser, 'provider', 'y')} a un backend: una Supabase Edge Function ` +
-        '(o una ruta de API si el proyecto ya tiene servidor). El backend lee la clave de un secreto ' +
-        `del servidor (${uniq(browser, 'envVar')}) y comprueba que quien llama ha iniciado sesión, para ` +
-        'que nadie más pueda usarlo. Dime cómo configurar ese secreto (por ejemplo "supabase secrets ' +
-        'set NOMBRE=valor") sin escribir el valor.\n' +
-        '2. Cambia el frontend para que llame a ese backend (por ejemplo con supabase.functions.invoke) ' +
-        'en lugar de llamar directamente al proveedor, y borra la clave del código del navegador.\n' +
-        '3. NO leas la clave en el código del frontend mediante una variable de entorno, y no le pongas ' +
-        'nunca el prefijo VITE_, NEXT_PUBLIC_, REACT_APP_ ni EXPO_PUBLIC_: esas variables se publican en la web.',
-    );
-  }
-  if (server.length > 0) {
-    parts.push(
-      'Estos ficheros se ejecutan en el servidor:\n' +
-        bullets(server.map((f) => `${at(f)} (${d(f, 'provider')})`)) +
-        '\nPara ellos:\n' +
-        `1. Elimina la clave del código y léela de la variable de entorno ${uniq(server, 'envVar')} ` +
-        '(process.env o Deno.env.get).\n' +
-        '2. Asegúrate de que .env está en .gitignore y añade cada variable (sin valor) a .env.example. ' +
-        'No les pongas a estas variables el prefijo VITE_, NEXT_PUBLIC_ ni REACT_APP_.',
-    );
-  }
-  parts.push('No escribas en el código ninguna clave, ni real ni inventada.');
-  return parts.join('\n');
-}
-
 const EXPLAIN_EN =
   'A secret API key is pasted straight into a file. Anyone who can see your code (a public repo, ' +
   'a teammate, or the browser if this file ends up in your website) can copy it and use your ' +
   'account: spend your credits, read your data or rack up charges in your name. Deleting the line ' +
   'is not enough, because the key stays in your git history and in any copy already made.';
-
-const EXPLAIN_ES =
-  'Hay una clave secreta de API pegada tal cual en un fichero. Cualquiera que vea tu código (un ' +
-  'repositorio público, otra persona del equipo o el navegador, si este fichero acaba en tu web) ' +
-  'puede copiarla y usar tu cuenta: gastar tus créditos, leer tus datos o generarte cargos. ' +
-  'Borrar la línea no basta, porque la clave sigue en el historial de git y en cualquier copia ya hecha.';
 
 export const secret001: Rule = {
   id: 'SECRET-001',
@@ -323,12 +234,6 @@ export const secret001: Rule = {
       explain: (fs) => withEnvGitNote(withExampleNote(EXPLAIN_EN, fs, 'en'), fs, 'en', 'key'),
       fix: fixEn,
       fixPrompt: fixPromptEn,
-    },
-    es: {
-      title: 'Clave de API escrita directamente en el código',
-      explain: (fs) => withEnvGitNote(withExampleNote(EXPLAIN_ES, fs, 'es'), fs, 'es', 'key'),
-      fix: fixEs,
-      fixPrompt: fixPromptEs,
     },
   },
 };

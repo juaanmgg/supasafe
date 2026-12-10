@@ -25,39 +25,32 @@ const CASES: [string, Rule, string][] = [
   ['SECRET-002', secret002, 'JWT_SECRET=secret'],
 ];
 
-const explain = (rule: Rule, lang: 'en' | 'es', tracked?: boolean, content = '') => {
+const explain = (rule: Rule, tracked?: boolean, content = '') => {
   const files = { '.env': content };
   const res = runRule(rule, files, {}, tracked === undefined ? {} : { '.env': tracked });
-  const text = rule.text[lang].explain;
+  const text = rule.text.en.explain;
   return { findings: res.findings, text: typeof text === 'function' ? text(res.findings) : text };
 };
 
 describe.each(CASES)('%s in .env files tracked or not by git', (_id, rule, content) => {
   it('says the secret is already exposed and must be rotated when the .env is versioned', () => {
-    const en = explain(rule, 'en', true, content);
+    const en = explain(rule, true, content);
     expect(en.findings.map((f) => f.details?.git)).toEqual(['tracked']);
     expect(en.text).toMatch(/\.env: this \.env file is versioned in git/);
     expect(en.text).toContain('already exposed in the repository');
     expect(en.text).toContain('Rotating it is mandatory');
-    const es = explain(rule, 'es', true, content).text;
-    expect(es).toMatch(/\.env: este fichero \.env está versionado en git/);
-    expect(es).toMatch(/ya está expuest[ao] en el repositorio/);
-    expect(es).toMatch(/Rotarl[ao] es obligatorio/);
   });
 
   it('says it only exists locally when git does not track the .env', () => {
-    const en = explain(rule, 'en', false, content);
+    const en = explain(rule, false, content);
     expect(en.findings.map((f) => f.details?.git)).toEqual(['untracked']);
     expect(en.text).toContain('only exists on your computer');
     expect(en.text).toContain('add it to .gitignore now');
     expect(en.text).not.toContain('versioned in git');
-    const es = explain(rule, 'es', false, content).text;
-    expect(es).toContain('solo existe en tu ordenador');
-    expect(es).not.toContain('obligatorio');
   });
 
   it('says nothing about git when it is unknown (no git repository)', () => {
-    const { findings, text } = explain(rule, 'en', undefined, content);
+    const { findings, text } = explain(rule, undefined, content);
     expect(findings).toHaveLength(1);
     expect(findings[0]?.details?.git).toBeUndefined();
     expect(text).not.toMatch(/versioned in git|only exists on your computer/);
@@ -155,21 +148,14 @@ describe('SUPA-001 in a .env that git does not track, without a public prefix', 
     expect(fs[0]?.severity).toBeUndefined();
   });
 
-  it.each(['en', 'es'] as const)('says so, without asking to rotate the key (%s)', (lang) => {
+  it('says so, without asking to rotate the key', () => {
     const fs = local(env, { '.env': false });
-    const t = supa001.text[lang];
+    const t = supa001.text.en;
     const explain = typeof t.explain === 'function' ? t.explain(fs) : t.explain;
-    if (lang === 'en') {
-      expect(explain).toContain('.env: the key is where it should be');
-      expect(explain).toContain('Make sure it is never committed');
-      expect(t.fix(fs)).not.toMatch(/Rotate/);
-      expect(t.fixPrompt(fs)).not.toMatch(/rotate/i);
-    } else {
-      expect(explain).toContain('.env: la clave está donde debe estar');
-      expect(explain).toContain('Asegúrate de que nunca se suba');
-      expect(t.fix(fs)).not.toMatch(/Rota/);
-      expect(t.fixPrompt(fs)).not.toMatch(/rote|rotar/i);
-    }
+    expect(explain).toContain('.env: the key is where it should be');
+    expect(explain).toContain('Make sure it is never committed');
+    expect(t.fix(fs)).not.toMatch(/Rotate/);
+    expect(t.fixPrompt(fs)).not.toMatch(/rotate/i);
     expect(explain).not.toContain('only exists on your computer (it is not in git), so the key');
     expect(t.fixPrompt(fs)).not.toContain(SERVICE_JWT);
   });

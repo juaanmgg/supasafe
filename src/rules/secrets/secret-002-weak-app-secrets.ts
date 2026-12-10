@@ -428,28 +428,18 @@ function check(file: SourceFile, allFiles: SourceFile[]): Finding[] {
 
 const isFallback = (f: Finding) => d(f, 'fallback') === 'true';
 
-const label = (f: Finding, lang: 'en' | 'es') => {
-  const base = strengthLabel(f, lang);
-  if (!isFallback(f)) return base;
-  return lang === 'en'
-    ? `default used when the variable is missing, ${base}`
-    : `valor por defecto si falta la variable, ${base}`;
+const label = (f: Finding) => {
+  const base = strengthLabel(f);
+  return isFallback(f) ? `default used when the variable is missing, ${base}` : base;
 };
 
-const strengthLabel = (f: Finding, lang: 'en' | 'es') => {
+const strengthLabel = (f: Finding) => {
   const s = d(f, 'strength');
-  if (lang === 'en') {
-    return s === 'weak'
-      ? 'a common value copied from tutorials'
-      : s === 'short'
-        ? `only ${d(f, 'length')} characters long`
-        : 'written directly in the code';
-  }
   return s === 'weak'
-    ? 'un valor típico copiado de tutoriales'
+    ? 'a common value copied from tutorials'
     : s === 'short'
-      ? `de solo ${d(f, 'length')} caracteres`
-      : 'escrito directamente en el código';
+      ? `only ${d(f, 'length')} characters long`
+      : 'written directly in the code';
 };
 
 const names = (fs: Finding[]) =>
@@ -459,14 +449,12 @@ const composeFiles = (fs: Finding[]) => [
   ...new Set(fs.filter((f) => isLocalComposeFile(f.file)).map((f) => f.file)),
 ];
 
-const LOCAL_NOTE = {
-  en: 'They only point to your own machine (localhost), so the risk is low as long as this secret is never used in production.',
-  es: 'Solo apuntan a tu propia máquina (localhost), así que el riesgo es bajo siempre que este secreto no se use nunca en producción.',
-};
+const LOCAL_NOTE =
+  'They only point to your own machine (localhost), so the risk is low as long as this secret is never used in production.';
 
-function withLocalNote(explain: string, fs: Finding[], lang: 'en' | 'es'): string {
+function withLocalNote(explain: string, fs: Finding[]): string {
   const files = [...new Set(fs.filter((f) => d(f, 'local') === 'true').map((f) => f.file))];
-  return files.length === 0 ? explain : `${explain}\n${files.join(', ')}: ${LOCAL_NOTE[lang]}`;
+  return files.length === 0 ? explain : `${explain}\n${files.join(', ')}: ${LOCAL_NOTE}`;
 }
 
 const EXPLAIN_EN =
@@ -476,14 +464,6 @@ const EXPLAIN_EN =
   'thousands of tutorials and are the first thing attackers try, and a secret written in the ' +
   'code is known by anyone who sees the code. A default admin password is the same problem: ' +
   'anyone who guesses it is in.';
-const EXPLAIN_ES =
-  'Tu app usa este secreto para firmar las sesiones y los tokens de login: es la prueba de que ' +
-  'un usuario ha iniciado sesión de verdad. Quien lo conozca puede crear una sesión válida de ' +
-  'cualquier usuario, incluido el administrador, sin saber su contraseña. Valores como "secret" ' +
-  'o "changeme" aparecen en miles de tutoriales y son lo primero que prueba un atacante, y un ' +
-  'secreto escrito en el código lo conoce cualquiera que vea el código. Una contraseña de ' +
-  'administrador por defecto es el mismo problema: quien la adivine, entra.';
-
 const numbered = (steps: string[]) => steps.map((st, i) => `${i + 1}. ${st}`).join('\n');
 const varList = (fs: Finding[]) => (names(fs).length ? ` (${names(fs).join(', ')})` : '');
 
@@ -519,48 +499,9 @@ function fixPromptEn(fs: Finding[]): string {
   return (
     'My app has weak or hardcoded secrets that are used to sign sessions/login tokens or as ' +
     'admin passwords. Anyone who knows them can log in as any user. They are here:\n' +
-    bullets(fs.map((f) => `${at(f)}: ${d(f, 'name')} (${label(f, 'en')})`)) +
+    bullets(fs.map((f) => `${at(f)}: ${d(f, 'name')} (${label(f)})`)) +
     `\nPlease:\n${numbered(steps)}\n` +
     'Do not write any real or example secret values in the code.'
-  );
-}
-
-function fixPromptEs(fs: Finding[]): string {
-  const fallbacks = fs.filter(isFallback);
-  const steps = [
-    'Elimina los valores literales y lee cada secreto de una variable de entorno' +
-      `${varList(fs)}.`,
-  ];
-  if (fallbacks.length > 0) {
-    steps.push(
-      'En estos sitios se lee la variable, pero si falta se usa un valor escrito en el código:\n' +
-        bullets(fallbacks.map((f) => `${at(f)} (${d(f, 'name')})`)) +
-        '\nElimina ese valor de reserva por completo. Al arrancar, si la variable no existe o está ' +
-        'vacía, la app debe pararse en ese momento con un error claro, por ejemplo "JWT_SECRET no ' +
-        'está configurado. Genera uno con: openssl rand -base64 48". No uses ningún valor de reserva ' +
-        'en su lugar: ni otro valor por defecto, ni una cadena vacía, ni un secreto generado al arrancar.',
-    );
-  }
-  steps.push(
-    'Dime el comando para generar un secreto aleatorio de al menos 32 bytes (por ejemplo ' +
-      '"openssl rand -base64 48") y dónde configurarlo en local (.env, que debe estar en .gitignore) ' +
-      'y en mi hosting. Añade los nombres de las variables sin valor a .env.example.',
-    'Si la app ya está publicada, recuérdame que ponga un valor aleatorio NUEVO en producción ' +
-      '(rotarlo), porque el antiguo hay que darlo por público. Explica que esto cierra la sesión de todo el mundo.',
-  );
-  if (hasPassword(fs)) {
-    steps.push(
-      'Quita cualquier contraseña de administrador por defecto: crea el usuario admin desde una ' +
-        'variable de entorno o un paso de instalación único, y no publiques nunca una contraseña conocida.',
-    );
-  }
-  return (
-    'Mi app tiene secretos débiles o escritos en el código que se usan para firmar sesiones o ' +
-    'tokens de login, o como contraseñas de administrador. Quien los conozca puede entrar como ' +
-    'cualquier usuario. Están aquí:\n' +
-    bullets(fs.map((f) => `${at(f)}: ${d(f, 'name')} (${label(f, 'es')})`)) +
-    `\nPor favor:\n${numbered(steps)}\n` +
-    'No escribas en el código ningún secreto, ni real ni de ejemplo.'
   );
 }
 
@@ -580,7 +521,7 @@ export const secret002: Rule = {
             ? EXPLAIN_EN
             : `${EXPLAIN_EN}\n${compose.join(', ')}: If you only use this file locally, the risk is low; if you deploy with it, anyone can forge sessions.`;
         return withEnvGitNote(
-          withExampleNote(withLocalNote(base, fs, 'en'), fs, 'en'),
+          withExampleNote(withLocalNote(base, fs), fs, 'en'),
           fs,
           'en',
           'secret',
@@ -601,39 +542,6 @@ export const secret002: Rule = {
             : []),
         ].join(' '),
       fixPrompt: fixPromptEn,
-    },
-    es: {
-      title:
-        'Secreto de la app débil o escrito en el código (sesiones, tokens de login, contraseña de admin)',
-      explain: (fs) => {
-        const compose = composeFiles(fs);
-        const base =
-          compose.length === 0
-            ? EXPLAIN_ES
-            : `${EXPLAIN_ES}\n${compose.join(', ')}: Si solo usas este fichero en local, el riesgo es bajo; si despliegas con él, cualquiera puede falsificar sesiones.`;
-        return withEnvGitNote(
-          withExampleNote(withLocalNote(base, fs, 'es'), fs, 'es'),
-          fs,
-          'es',
-          'secret',
-        );
-      },
-      fix: (fs) =>
-        [
-          '1. Genera un secreto aleatorio largo (por ejemplo: openssl rand -base64 48).',
-          '2. Guárdalo como variable de entorno o en los secretos de tu hosting, léelo de ahí y haz ' +
-            'que la app no arranque si falta (sin valor por defecto en el código).',
-          '3. Si la app ya está publicada, cambia ahora el secreto en producción: todo el mundo ' +
-            'tendrá que volver a iniciar sesión, y es lo esperado.',
-          ...(hasPassword(fs)
-            ? [
-                '4. Quita las contraseñas de administrador por defecto: crea la cuenta de admin con una ' +
-                  'contraseña elegida por ti (desde una variable de entorno o un paso de instalación) y ' +
-                  'cámbiala si alguna vez se llegó a publicar.',
-              ]
-            : []),
-        ].join(' '),
-      fixPrompt: fixPromptEs,
     },
   },
 };

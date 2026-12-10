@@ -191,22 +191,17 @@ describe('SUPA-002 loose SQL files in supabase/ and schema dumps', () => {
     },
   );
 
-  it.each(['en', 'es'] as const)(
-    'explains that the file may have been run by hand (%s)',
-    (lang) => {
-      const { findings } = runRule(supa002, {
-        ...BROWSER_CLIENT,
-        [M1]: 'create table a (id int);',
-        'supabase/RUN_ME.sql': 'create table b (id int);',
-      });
-      const e = supa002.text[lang].explain;
-      expect(typeof e === 'function' && e(findings)).toContain(
-        lang === 'en'
-          ? '\nsupabase/RUN_ME.sql: If you ran this file in the Supabase SQL editor, this table probably has no RLS.'
-          : '\nsupabase/RUN_ME.sql: Si ejecutaste este fichero en el editor SQL de Supabase, esta tabla probablemente no tiene RLS.',
-      );
-    },
-  );
+  it('explains that the file may have been run by hand', () => {
+    const { findings } = runRule(supa002, {
+      ...BROWSER_CLIENT,
+      [M1]: 'create table a (id int);',
+      'supabase/RUN_ME.sql': 'create table b (id int);',
+    });
+    const e = supa002.text.en.explain;
+    expect(typeof e === 'function' && e(findings)).toContain(
+      '\nsupabase/RUN_ME.sql: If you ran this file in the Supabase SQL editor, this table probably has no RLS.',
+    );
+  });
 
   it('keeps a table created by a migration at high, even if a loose file creates it again', () => {
     const res = runRule(supa002, {
@@ -367,7 +362,6 @@ describe('SUPA-002 coverage', () => {
     expect(typeof en === 'function' && en(res.coverage![0]!)).toBe(
       'RLS not verified: no SQL migrations found in supabase/migrations, check the Supabase dashboard',
     );
-    expect(supa002.coverageText?.es['no-sql-migrations']).toBeTruthy();
   });
 
   it('warns when the only SQL files are not Supabase migrations', () => {
@@ -500,14 +494,10 @@ describe('SUPA-002 tables in src/integrations/supabase/types.ts', () => {
       },
     ]);
     const en = supa002.coverageText?.en['tables-outside-migrations'];
-    const es = supa002.coverageText?.es['tables-outside-migrations'];
     expect(typeof en === 'function' && en(res.coverage![0]!)).toBe(
       'I cannot verify the RLS of these tables because they were created outside the migrations ' +
         '(they are in src/integrations/supabase/types.ts), check them in the Supabase dashboard: ' +
         'audit_log, orders',
-    );
-    expect(typeof es === 'function' && es(res.coverage![0]!)).toMatch(
-      /^No puedo verificar el RLS de estas tablas porque se crearon fuera de las migraciones .*: audit_log, orders$/,
     );
   });
 
@@ -554,22 +544,16 @@ describe('SUPA-002 tables in src/integrations/supabase/types.ts', () => {
       { ruleId: 'SUPA-002', key: 'no-sql-migrations', details: { tables: 'orders, profiles' } },
     ]);
     const en = supa002.coverageText?.en['no-sql-migrations'];
-    const es = supa002.coverageText?.es['no-sql-migrations'];
     expect(typeof en === 'function' && en(res.coverage![0]!)).toBe(
       'RLS not verified: no SQL migrations found in supabase/migrations, check the Supabase ' +
         'dashboard (tables in your code: orders, profiles)',
     );
-    expect(typeof es === 'function' && es(res.coverage![0]!)).toMatch(
-      /\(tablas en tu código: orders, profiles\)$/,
-    );
   });
 
-  it('offers the same read-only SQL check for both warnings, in each language', () => {
-    for (const lang of ['en', 'es'] as const) {
-      const check = supa002.coverageCheck?.[lang];
-      expect(check?.['no-sql-migrations']).toBe(rlsCheckSql(lang));
-      expect(check?.['tables-outside-migrations']).toBe(rlsCheckSql(lang));
-    }
+  it('offers the same read-only SQL check for both warnings', () => {
+    const check = supa002.coverageCheck?.en;
+    expect(check?.['no-sql-migrations']).toBe(rlsCheckSql('en'));
+    expect(check?.['tables-outside-migrations']).toBe(rlsCheckSql('en'));
   });
 
   it('does not warn when Supabase is not used from the browser', () => {
@@ -594,37 +578,25 @@ describe('SUPA-002 texts', () => {
   it('says the problem is probable and starts the fix by checking the dashboard', () => {
     const { findings } = runRule(supa002, { ...BROWSER_CLIENT, [M1]: 'create table t (id int);' });
     const en = supa002.text.en;
-    const es = supa002.text.es;
     expect(en.title).toMatch(/probably/);
-    expect(es.title).toMatch(/probablemente/);
-    const explain = (l: 'en' | 'es') => {
-      const e = supa002.text[l].explain;
-      return typeof e === 'function' ? e(findings) : e;
-    };
-    expect(explain('en')).toMatch(/dashboard/);
-    expect(explain('es')).toMatch(/panel de Supabase/);
-    expect(explain('es')).not.toMatch(/editor SQL/);
+    const explain = typeof en.explain === 'function' ? en.explain(findings) : en.explain;
+    expect(explain).toMatch(/dashboard/);
     expect(en.fix(findings)).toMatch(/^1\. Check it in the Supabase dashboard/);
-    expect(es.fix(findings)).toMatch(/^1\. Compruébalo en el panel de Supabase/);
     expect(en.fixPrompt(findings)).toMatch(/dashboard/);
-    expect(es.fixPrompt(findings)).toMatch(/panel/);
   });
 
-  it.each(['en', 'es'] as const)(
-    'a single fixPrompt lists every table and location (%s)',
-    (lang) => {
-      const { findings } = runRule(supa002, {
-        ...BROWSER_CLIENT,
-        [M1]: 'create table todos (id int);\ncreate table notes (id int);',
-      });
-      const prompt = supa002.text[lang].fixPrompt(findings);
-      expect(prompt).toContain(`public.todos`);
-      expect(prompt).toContain(`${M1}:1`);
-      expect(prompt).toContain(`${M1}:2`);
-      expect(prompt).toContain('alter table public.todos enable row level security;');
-      expect(prompt).toContain('alter table public.notes enable row level security;');
-    },
-  );
+  it('a single fixPrompt lists every table and location', () => {
+    const { findings } = runRule(supa002, {
+      ...BROWSER_CLIENT,
+      [M1]: 'create table todos (id int);\ncreate table notes (id int);',
+    });
+    const prompt = supa002.text.en.fixPrompt(findings);
+    expect(prompt).toContain(`public.todos`);
+    expect(prompt).toContain(`${M1}:1`);
+    expect(prompt).toContain(`${M1}:2`);
+    expect(prompt).toContain('alter table public.todos enable row level security;');
+    expect(prompt).toContain('alter table public.notes enable row level security;');
+  });
 });
 
 describe('prepareSql', () => {
@@ -998,11 +970,9 @@ describe('SUPA-002 with an event trigger that enables RLS on new tables', () => 
     expect(severities(files)).toEqual(['high']);
   });
 
-  it.each([
-    ['en', /public\.t: your project has a database trigger/],
-    ['es', /public\.t: tu proyecto tiene un trigger/],
-  ] as const)('explains why it is low (%s)', (lang, note) => {
-    const explain = supa002.text[lang].explain;
+  it('explains why it is low', () => {
+    const note = /public\.t: your project has a database trigger/;
+    const explain = supa002.text.en.explain;
     const text = (sql: string) =>
       typeof explain === 'string' ? explain : explain(run({ [M1]: sql }));
     expect(text(FN() + TRIGGER + TABLE)).toMatch(note);

@@ -217,16 +217,14 @@ describe('SECRET-001 in tests and docs', () => {
     expect(findings({ 'src/lib/ai.unit.ts': line })[0]?.details?.runsIn).toBe('server');
   });
 
-  it.each(['en', 'es'] as const)('the explanation names the test and doc files (%s)', (lang) => {
+  it('the explanation names the test and doc files', () => {
     const fs = findings({ 'README.md': line, 'src/lib/ai.ts': line });
-    const explain = secret001.text[lang].explain;
+    const explain = secret001.text.en.explain;
     const text = typeof explain === 'function' ? explain(fs) : explain;
     expect(text).toContain(
-      lang === 'en'
-        ? '\nREADME.md: It looks like an example, but if it is a real key, it is already exposed.'
-        : '\nREADME.md: Parece un ejemplo, pero si es una clave real, ya está expuesta.',
+      '\nREADME.md: It looks like an example, but if it is a real key, it is already exposed.',
     );
-    const plain = secret001.text[lang].explain;
+    const plain = secret001.text.en.explain;
     const onlyCode = findings({ 'src/lib/ai.ts': line });
     expect(typeof plain === 'function' && plain(onlyCode)).not.toMatch(/README|ejemplo|example/);
   });
@@ -240,13 +238,11 @@ describe('SECRET-001 never leaks the secret', () => {
     expect(JSON.stringify(finding)).not.toContain(ANTHROPIC);
   });
 
-  it.each(['en', 'es'] as const)('fix and fixPrompt start with revoking the key (%s)', (lang) => {
-    const text = secret001.text[lang];
+  it('fix and fixPrompt start with revoking the key', () => {
+    const text = secret001.text.en;
     expect(text.fix([finding!])).toMatch(/^1\. (Revoke|Revoca)/);
     const prompt = text.fixPrompt([finding!]);
-    expect(prompt).toMatch(
-      /^(Before changing any code, remind me to revoke|Antes de tocar el código, recuérdame que revoque)/,
-    );
+    expect(prompt).toMatch(/^Before changing any code, remind me to revoke/);
     expect(prompt).toContain('sk-ant-****…0000');
     expect(prompt).toContain('src/lib/claude.ts');
     expect(prompt).not.toContain(ANTHROPIC);
@@ -282,21 +278,11 @@ describe('SECRET-001 fix depends on where the key runs', () => {
     );
   });
 
-  describe.each([
-    [
-      'en',
-      /read it from the environment variable/,
-      /These files run in the browser/,
-      /never give it a VITE_, NEXT_PUBLIC_, REACT_APP_ or EXPO_PUBLIC_ prefix/,
-    ],
-    [
-      'es',
-      /léela de la variable de entorno/,
-      /Estos ficheros se ejecutan en el navegador/,
-      /no le pongas nunca el prefijo VITE_, NEXT_PUBLIC_, REACT_APP_ ni EXPO_PUBLIC_/,
-    ],
-  ] as const)('%s texts', (lang, envVarFix, browserSection, prefixBan) => {
-    const text = secret001.text[lang];
+  describe('texts', () => {
+    const envVarFix = /read it from the environment variable/;
+    const browserSection = /These files run in the browser/;
+    const prefixBan = /never give it a VITE_, NEXT_PUBLIC_, REACT_APP_ or EXPO_PUBLIC_ prefix/;
+    const text = secret001.text.en;
 
     it('browser code: move the call to a backend, never "just use an env var"', () => {
       const prompt = text.fixPrompt(browser);

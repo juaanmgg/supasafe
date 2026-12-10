@@ -75,25 +75,10 @@ describe('vulnerable fixture', () => {
     expect(out.split('Prompt to fix it').length - 1).toBe(3);
   });
 
-  it('speaks Spanish with --lang es', async () => {
-    const { out } = await cli([VULNERABLE, '--lang', 'es']);
-    expect(out).toContain('Puntuación 25/100');
-    expect(out).toContain('4 críticos · 1 alto · 0 medios · 0 bajos');
-    expect(out).toContain('Clave de administrador de Supabase');
-    expect(out).toContain('Cómo arreglarlo');
-  });
-
-  it('never prints a full secret, in pretty or JSON, in any language', async () => {
+  it('never prints a full secret, in pretty, JSON or SARIF', async () => {
     const secrets = fixtureSecrets();
     expect(secrets.length).toBe(3);
-    for (const args of [
-      [],
-      ['--json'],
-      ['--lang', 'es'],
-      ['--json', '--lang', 'es'],
-      ['--format', 'sarif'],
-      ['--format', 'sarif', '--lang', 'es'],
-    ]) {
+    for (const args of [[], ['--json'], ['--format', 'sarif']]) {
       const { out } = await cli([VULNERABLE, ...args]);
       for (const s of secrets) expect(out).not.toContain(s);
     }
@@ -198,7 +183,7 @@ describe('Lovable project with tables created outside the migrations', () => {
     });
     cleanup = p.cleanup;
 
-    const json = JSON.parse((await cli([p.root, '--json', '--lang', 'es'])).out);
+    const json = JSON.parse((await cli([p.root, '--json'])).out);
     expect(json.score).toBe(100);
     expect(json.coverage).toEqual([
       {
@@ -206,9 +191,9 @@ describe('Lovable project with tables created outside the migrations', () => {
         key: 'tables-outside-migrations',
         details: { tables: 'payments' },
         message:
-          'No puedo verificar el RLS de estas tablas porque se crearon fuera de las migraciones ' +
-          '(están en src/integrations/supabase/types.ts), revísalas en el panel de Supabase: payments',
-        check: rlsCheckSql('es'),
+          'I cannot verify the RLS of these tables because they were created outside the migrations ' +
+          '(they are in src/integrations/supabase/types.ts), check them in the Supabase dashboard: payments',
+        check: rlsCheckSql('en'),
       },
     ]);
 

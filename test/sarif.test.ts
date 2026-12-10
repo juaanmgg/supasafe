@@ -82,12 +82,12 @@ describe('SARIF output on the vulnerable fixture', () => {
     }
   });
 
-  it('writes the texts in the report language', async () => {
-    const { sarif } = await sarifOf([VULNERABLE, '--lang', 'es']);
+  it('writes the rule texts and the fix prompt label', async () => {
+    const { sarif } = await sarifOf([VULNERABLE]);
     expect(sarif.runs[0].tool.driver.rules[0].shortDescription.text).toBe(
-      'Clave de API escrita directamente en el código',
+      'API key written directly in the code',
     );
-    expect(sarif.runs[0].tool.driver.rules[0].help.markdown).toContain('Prompt para arreglarlo');
+    expect(sarif.runs[0].tool.driver.rules[0].help.markdown).toContain('Prompt to fix it');
   });
 });
 

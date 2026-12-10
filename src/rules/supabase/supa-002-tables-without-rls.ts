@@ -329,7 +329,6 @@ function tablesOutsideMigrations(
 
 const table = (f: Finding) => f.details?.table ?? '';
 const tableList = (fs: Finding[]) => bullets(fs.map((f) => `${table(f)} (created in ${at(f)})`));
-const tableListEs = (fs: Finding[]) => bullets(fs.map((f) => `${table(f)} (creada en ${at(f)})`));
 const enableSql = (fs: Finding[]) =>
   fs.map((f) => `alter table ${table(f)} enable row level security;`).join(' ');
 
@@ -341,39 +340,23 @@ const EXPLAIN_EN =
   '"probably" because RLS can also be turned on from the Supabase dashboard, and that does not ' +
   'show up in the code.';
 
-const EXPLAIN_ES =
-  'Con Supabase, tu web habla directamente con la base de datos usando una clave pública que ' +
-  'cualquiera puede ver. Row Level Security (RLS) es lo que decide quién puede ver o cambiar ' +
-  'cada fila. Tus migraciones crean esta tabla sin RLS, así que probablemente está desprotegida: ' +
-  'cualquiera que visite tu web podría leer, cambiar o borrar todos sus datos, no solo los ' +
-  'suyos. Decimos "probablemente" porque el RLS también se puede activar desde el panel de ' +
-  'Supabase, y eso no se ve en el código.';
-
-const LOOSE_NOTE = {
-  en: 'If you ran this file in the Supabase SQL editor, this table probably has no RLS.',
-  es: 'Si ejecutaste este fichero en el editor SQL de Supabase, esta tabla probablemente no tiene RLS.',
-};
+const LOOSE_NOTE =
+  'If you ran this file in the Supabase SQL editor, this table probably has no RLS.';
 
 /** Loose SQL files may never have run: says so, naming them. */
-function withLooseNote(explain: string, fs: Finding[], lang: 'en' | 'es'): string {
+function withLooseNote(explain: string, fs: Finding[]): string {
   const files = [...new Set(fs.filter((f) => f.details?.loose === 'true').map((f) => f.file))];
-  return files.length === 0 ? explain : `${explain}\n${files.join(', ')}: ${LOOSE_NOTE[lang]}`;
+  return files.length === 0 ? explain : `${explain}\n${files.join(', ')}: ${LOOSE_NOTE}`;
 }
 
-const AUTO_RLS_NOTE = {
-  en:
-    'your project has a database trigger that turns RLS on by itself for every new table, so it is ' +
-    'probably protected. Tables created before that trigger are not: check it in the Supabase dashboard.',
-  es:
-    'tu proyecto tiene un trigger en la base de datos que activa el RLS solo en cada tabla nueva, así ' +
-    'que probablemente está protegida. Las tablas creadas antes de ese trigger no lo están: ' +
-    'compruébalo en el panel de Supabase.',
-};
+const AUTO_RLS_NOTE =
+  'your project has a database trigger that turns RLS on by itself for every new table, so it is ' +
+  'probably protected. Tables created before that trigger are not: check it in the Supabase dashboard.';
 
 /** An event trigger probably enabled RLS on some tables: says so, naming them. */
-function withAutoRlsNote(explain: string, fs: Finding[], lang: 'en' | 'es'): string {
+function withAutoRlsNote(explain: string, fs: Finding[]): string {
   const tables = fs.filter((f) => f.details?.autoRls === 'true').map(table);
-  return tables.length === 0 ? explain : `${explain}\n${tables.join(', ')}: ${AUTO_RLS_NOTE[lang]}`;
+  return tables.length === 0 ? explain : `${explain}\n${tables.join(', ')}: ${AUTO_RLS_NOTE}`;
 }
 
 /**
@@ -439,7 +422,7 @@ export const supa002: Rule = {
   text: {
     en: {
       title: 'Database table probably without Row Level Security',
-      explain: (fs) => withAutoRlsNote(withLooseNote(EXPLAIN_EN, fs, 'en'), fs, 'en'),
+      explain: (fs) => withAutoRlsNote(withLooseNote(EXPLAIN_EN, fs), fs),
       fix: () =>
         '1. Check it in the Supabase dashboard: open Table Editor, select the table and see whether it ' +
         'says RLS is enabled (or look at Authentication → Policies). ' +
@@ -466,35 +449,6 @@ export const supa002: Rule = {
         `and never use "using (true)" for insert, update or delete.\n` +
         `3. Check the frontend code that uses these tables still works with these policies.`,
     },
-    es: {
-      title: 'Tabla de la base de datos probablemente sin Row Level Security',
-      explain: (fs) => withAutoRlsNote(withLooseNote(EXPLAIN_ES, fs, 'es'), fs, 'es'),
-      fix: () =>
-        '1. Compruébalo en el panel de Supabase: abre Table Editor, selecciona la tabla y mira si ' +
-        'indica que el RLS está activado (o revisa Authentication → Policies). ' +
-        '2. En cualquier caso, añade una migración nueva que ejecute: alter table <tabla> enable row ' +
-        'level security; (si ya estaba activado, así el código coincide con la base de datos). ' +
-        '3. Si la tabla aún no tiene políticas, añade políticas que digan quién puede leer y escribir, ' +
-        'normalmente "cada usuario solo ve sus filas" (auth.uid() = user_id). ' +
-        '4. Prueba la app con dos usuarios distintos para comprobar que cada uno solo ve sus datos.',
-      fixPrompt: (fs) =>
-        `En mi proyecto de Supabase, mis migraciones crean estas tablas sin Row Level Security, así que ` +
-        `probablemente cualquiera con la clave pública anon puede leer y modificar todas sus filas:\n${tableListEs(fs)}\n` +
-        `Puede que el RLS se activara después desde el panel de Supabase, y eso no se ve en el código. ` +
-        `Si puedes consultar mi base de datos, comprueba primero el estado real con: ` +
-        `select tablename, rowsecurity from pg_tables where schemaname = 'public'; ` +
-        `y dime cuáles de estas tablas tienen de verdad el RLS desactivado. Si no puedes, dime que lo ` +
-        `compruebe en el panel (Table Editor o Authentication → Policies).\nDespués:\n` +
-        `1. Crea una migración NUEVA en supabase/migrations (no edites las antiguas) que ejecute: ` +
-        `${enableSql(fs)} Es seguro aunque el RLS ya esté activado.\n` +
-        `2. En la misma migración, añade políticas a cada tabla que aún no las tenga, para que cada ` +
-        `usuario autenticado solo pueda hacer select, insert, update y delete de sus propias filas, ` +
-        `usando auth.uid() y la columna que guarda el propietario (por ejemplo user_id). No dupliques ` +
-        `políticas que ya existan en la base de datos. Si alguna tabla no tiene columna de propietario ` +
-        `o debe poder leerla todo el mundo, pregúntame quién debe poder leer y escribir antes de crear ` +
-        `las políticas, y no uses nunca "using (true)" para insert, update o delete.\n` +
-        `3. Comprueba que el código del frontend que usa estas tablas sigue funcionando con estas políticas.`,
-    },
   },
   coverageText: {
     en: {
@@ -506,19 +460,9 @@ export const supa002: Rule = {
         `(they are in src/integrations/supabase/types.ts), check them in the Supabase dashboard: ` +
         `${note.details?.tables ?? ''}`,
     },
-    es: {
-      'no-sql-migrations': (note) =>
-        'RLS sin verificar: no se han encontrado migraciones SQL en supabase/migrations, revisa el panel de Supabase' +
-        (note.details?.tables ? ` (tablas en tu código: ${note.details.tables})` : ''),
-      'tables-outside-migrations': (note) =>
-        `No puedo verificar el RLS de estas tablas porque se crearon fuera de las migraciones ` +
-        `(están en src/integrations/supabase/types.ts), revísalas en el panel de Supabase: ` +
-        `${note.details?.tables ?? ''}`,
-    },
   },
   // Same read-only query for both: it lists every public table with its RLS and policies.
   coverageCheck: {
     en: { 'no-sql-migrations': rlsCheckSql('en'), 'tables-outside-migrations': rlsCheckSql('en') },
-    es: { 'no-sql-migrations': rlsCheckSql('es'), 'tables-outside-migrations': rlsCheckSql('es') },
   },
 };

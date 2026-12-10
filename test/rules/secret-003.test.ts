@@ -126,17 +126,15 @@ describe('SECRET-003 severity', () => {
     );
   });
 
-  it.each(['en', 'es'] as const)('explains a real-looking value in docs (%s)', (lang) => {
+  it('explains a real-looking value in docs', () => {
     const fs = findings({
       'README.md': `postgres://postgres:${PW}@${SUPA_HOST}/postgres`,
       'test/db.test.ts': `postgres://u:${PW}@${SUPA_HOST}/db`,
     });
-    const explain = secret003.text[lang].explain;
+    const explain = secret003.text.en.explain;
     const text = typeof explain === 'function' ? explain(fs) : explain;
     expect(text).toContain(
-      lang === 'en'
-        ? 'README.md: this is documentation, but the value does not look like an example'
-        : 'README.md: es documentación, pero el valor no parece un ejemplo',
+      'README.md: this is documentation, but the value does not look like an example',
     );
     expect(text).toMatch(/test\/db\.test\.ts: (It looks like an example|Parece un ejemplo)/);
     expect(text).not.toMatch(/README\.md(, [^:]+)?: (It looks like an example|Parece un ejemplo)/);
@@ -232,8 +230,8 @@ describe('SECRET-003 never shows the password', () => {
     expect(res.find((f) => f.file === 'docker-compose.yml')?.evidence).not.toContain(':pw1@');
   });
 
-  it.each(['en', 'es'] as const)('keeps it out of every text (%s)', (lang) => {
-    const t = secret003.text[lang];
+  it('keeps it out of every text', () => {
+    const t = secret003.text.en;
     const text = [
       typeof t.explain === 'function' ? t.explain(res) : t.explain,
       t.fix(res),
@@ -244,16 +242,13 @@ describe('SECRET-003 never shows the password', () => {
 });
 
 describe('SECRET-003 texts', () => {
-  it.each(['en', 'es'] as const)(
-    'the fix starts by resetting the password in Supabase (%s)',
-    (lang) => {
-      const fs = findings({ 'server/db.ts': `postgres://u:${PW}@${SUPA_HOST}/db` });
-      const fix = secret003.text[lang].fix(fs);
-      expect(fix).toMatch(/^1\. (Reset|Resetea)/);
-      expect(fix).toContain('Project Settings → Database → Reset database password');
-      expect(secret003.text[lang].fixPrompt(fs)).toContain('Reset database password');
-    },
-  );
+  it('the fix starts by resetting the password in Supabase', () => {
+    const fs = findings({ 'server/db.ts': `postgres://u:${PW}@${SUPA_HOST}/db` });
+    const fix = secret003.text.en.fix(fs);
+    expect(fix).toMatch(/^1\. Reset/);
+    expect(fix).toContain('Project Settings → Database → Reset database password');
+    expect(secret003.text.en.fixPrompt(fs)).toContain('Reset database password');
+  });
 
   it('explains browser, public variables and local hosts', () => {
     const fs = findings({

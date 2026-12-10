@@ -3,7 +3,8 @@ export const SEVERITIES: readonly Severity[] = ['critical', 'high', 'medium', 'l
 
 export type Category = 'secrets' | 'frontend' | 'supabase' | 'firebase' | 'build' | 'code';
 
-export const LANGS = ['en', 'es'] as const;
+/** The CLI is English only. Kept as a type so another language could be added later. */
+export const LANGS = ['en'] as const;
 export type Lang = (typeof LANGS)[number];
 
 export interface SourceFile {
