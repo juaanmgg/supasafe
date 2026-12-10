@@ -6,6 +6,7 @@ import { gitDetail, withEnvGitNote } from '../shared/env-files.js';
 import {
   isDoc,
   isTest,
+  hasAlphabetRun,
   looksLikeExample,
   PLACEHOLDER,
   REAL_IN_DOCS,
@@ -88,7 +89,8 @@ function runsIn(file: SourceFile, allFiles: SourceFile[], line: string): 'browse
 function check(file: SourceFile, allFiles: SourceFile[]): Finding[] {
   const findings: Finding[] = [];
   // Tests: probably an example, but a real key there is exposed all the same. Docs: only when the
-  // key looks like one; a real-looking key pasted into a README keeps the rule severity.
+  // key looks like one; a real-looking key pasted into a README keeps the rule severity. Anywhere,
+  // a key that spells out the alphabet ("AbCdEfGh...") was made up.
   const test = isTest(file.path);
   const doc = isDoc(file.path);
   file.lines.forEach((line, i) => {
@@ -96,7 +98,7 @@ function check(file: SourceFile, allFiles: SourceFile[]): Finding[] {
       for (const m of line.matchAll(p.pattern)) {
         const secret = m[0];
         if (PLACEHOLDER.test(secret)) continue;
-        const example = test || (doc && looksLikeExample(secret));
+        const example = test || (doc && looksLikeExample(secret)) || hasAlphabetRun(secret);
         findings.push({
           ruleId: 'SECRET-001',
           file: file.path,
