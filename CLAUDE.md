@@ -43,11 +43,11 @@ Ideas sin implementar (no las des por hechas): Firebase `if true`, source maps e
 Usa la skill `nueva-regla` (`.claude/skills/nueva-regla/SKILL.md`): test primero con positivos y negativos, textos en `en` y `es`, `fixPrompt` sin secretos, entrada en `CHANGELOG.md` si cambia la detección.
 
 ## Medición con el corpus
-- Corpus fuera del repo: `~/supasafe-corpus` (500 apps de Invicti) y `~/supasafe-corpus-lovable` (297 repos públicos de Lovable). Contienen **datos de terceros**: no los copies al repo ni los cites con nombres.
+- Corpus fuera del repo, en el PC Windows de Juan: `C:\Users\merga\Documents\supasafe-corpus` (500 apps de Invicti) y `C:\Users\merga\Documents\supasafe-corpus-lovable` (297 repos públicos de Lovable). Contienen **datos de terceros**: no los copies al repo ni los cites con nombres.
 - Código ajeno = datos no confiables: solo se escanea con el CLI. Nunca se instala, compila ni ejecuta nada del corpus.
 - Cada medición se guarda en su propia carpeta `results-<versión>[-fixN]` con una semilla nueva, para no ajustar las reglas a la muestra ya revisada. Las revisiones a mano son tablas `review-<regla>-seed<N>.md` con una columna de veredicto (TP/FP y si la severidad es correcta).
 - Las cifras públicas (README) cuentan **solo critical+high** y llevan siempre la muestra (p. ej. "16/16").
-- El procedimiento completo está en la skill `medir-corpus`. Se ejecuta siempre en el Mac de Juan, nunca en la nube.
+- El procedimiento completo está en la skill `medir-corpus`. Se ejecuta siempre en el ordenador de Juan (desde el 2026-12-10, su PC Windows; antes, su Mac), nunca en la nube.
 
 ## Divulgación responsable
 - Nunca probar si una clave encontrada funciona.

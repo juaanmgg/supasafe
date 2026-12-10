@@ -70,7 +70,7 @@ Si lint falla solo por formato, `npm run format` y vuelve a pasar `npm run lint`
 
 ## 6. Medir (si la regla es nueva o el cambio es grande)
 
-Usa la skill `medir-corpus`. Se ejecuta en el Mac de Juan; en el PR solo van cifras agregadas.
+Usa la skill `medir-corpus`. Se ejecuta en el PC de Juan; en el PR solo van cifras agregadas.
 
 ## 7. PR
 
