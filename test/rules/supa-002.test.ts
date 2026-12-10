@@ -155,6 +155,20 @@ describe('SUPA-002 negatives', () => {
     expect(tablesWithoutRls({ [M1]: sql })).toEqual([]);
   });
 
+  it('ignores "create table" inside a quoted name, such as a policy name', () => {
+    const sql = `
+      create table public.items (id int);
+      alter table public.items enable row level security;
+      create policy "Users can create table rows for their lists" on public.items
+        for insert with check (true);
+      create policy "Admins can alter table rows" on public.items for update using (true);`;
+    expect(tablesWithoutRls({ [M1]: sql })).toEqual([]);
+    // A real create table with a quoted name is still read.
+    expect(tablesWithoutRls({ [M1]: 'create table "My Items" (id int);' })).toEqual([
+      `public.My Items ${M1}:1`,
+    ]);
+  });
+
   it.each([
     'docs/example.sql',
     'supabase/migrations_backup/20240101000000_init.sql',
@@ -734,17 +748,58 @@ describe('SUPA-002 RLS enabled in a loop of a DO block', () => {
     ]);
   });
 
-  it('does not guess the tables of a loop over a query', () => {
+  it('accepts a loop over every table of the public schema, for the tables that exist by then', () => {
+    const loops = [
+      `do $$ declare t text; begin\n` +
+        `  for t in select tablename from pg_tables where schemaname = 'public' loop\n` +
+        `    execute format('alter table public.%I enable row level security', t);\n` +
+        `  end loop;\nend $$;\n`,
+      `DO $$ DECLARE r record; BEGIN\n` +
+        `  FOR r IN SELECT * FROM pg_catalog.pg_tables WHERE schemaname='public' LOOP EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY',r.tablename); END LOOP;\n` +
+        `END $$;\n`,
+      `do $$ declare r record; begin\n` +
+        `  for r in select table_name from information_schema.tables\n` +
+        `      where table_schema = 'public' and table_type = 'BASE TABLE' loop\n` +
+        `    execute format('alter table %I.%I enable row level security', 'public', r.table_name);\n` +
+        `  end loop;\nend $$;\n`,
+    ];
+    for (const loop of loops) {
+      expect(tablesWithoutRls({ [M1]: tables, [M2]: loop }), loop).toEqual([]);
+      // A table created after the loop is not covered by it.
+      expect(
+        tablesWithoutRls({ [M1]: tables + loop + 'create table delta (id int);' }),
+        loop,
+      ).toEqual([`public.delta ${M1}:${(tables + loop).split('\n').length}`]);
+    }
+  });
+
+  it('a loop over every public table that disables RLS turns it off again', () => {
     const sql =
       tables +
-      `do $$ declare r record; begin\n` +
-      `  for r in select tablename from pg_tables where schemaname = 'public' loop\n` +
-      `    execute format('alter table public.%I enable row level security', r.tablename);\n` +
-      `  end loop;\n` +
-      `  for r in select * from information_schema.tables loop\n` +
-      `    execute format('alter table public.%I enable row level security', r.table_name);\n` +
-      `  end loop;\nend $$;`;
+      `alter table alpha enable row level security;\n` +
+      `do $$ declare t text; begin for t in select tablename from pg_tables where schemaname = 'public' loop\n` +
+      `execute format('alter table public.%I disable row level security', t); end loop; end $$;`;
     expect(tablesWithoutRls({ [M1]: sql })).toHaveLength(3);
+  });
+
+  it('does not guess the tables of a loop over any other query', () => {
+    const queries = [
+      `select tablename from pg_tables where schemaname = 'public' and tablename like 'app_%'`,
+      `select tablename from pg_tables where schemaname <> 'auth'`,
+      `select table_name from information_schema.columns where table_schema = 'public' and column_name = 'tenant_id'`,
+      `select * from information_schema.tables`,
+      `select tablename from pg_tables where schemaname = 'public' limit 1`,
+    ];
+    for (const q of queries) {
+      const sql =
+        tables +
+        `do $$ declare r record; begin\n` +
+        `  for r in ${q} loop\n` +
+        `    execute format('alter table public.%I enable row level security', r.tablename);\n` +
+        `    execute format('alter table public.%I enable row level security', r.table_name);\n` +
+        `  end loop;\nend $$;`;
+      expect(tablesWithoutRls({ [M1]: sql }), q).toHaveLength(3);
+    }
   });
 
   it('skips loops it cannot read safely', () => {

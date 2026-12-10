@@ -26,13 +26,30 @@ const EXAMPLE_WORDS =
   /fake|test|sample|demo|dummy|example|abc(?:def|123)|1234|qwerty|passw|secret|changeme|postgres|admin|root|letmein/i;
 
 /**
+ * 8 or more letters in alphabetical order, in any case ("AbCdEfGh"): someone typed the alphabet to
+ * make up a key. A random key almost never has such a run.
+ */
+export function hasAlphabetRun(value: string, length = 8): boolean {
+  let run = 1;
+  const v = value.toLowerCase();
+  for (let i = 1; i < v.length; i++) {
+    const step = v.charCodeAt(i) - v.charCodeAt(i - 1);
+    run = step === 1 && /[a-z]/.test(v[i]!) && /[a-z]/.test(v[i - 1]!) ? run + 1 : 1;
+    if (run >= length) return true;
+  }
+  return false;
+}
+
+/**
  * A value that reads like an example rather than a real secret: placeholder or example words,
- * a run of 5 equal characters, or fewer than 8 distinct characters (real keys and generated
- * passwords use many). Used to keep a real secret pasted into documentation at full severity.
+ * a run of 5 equal characters, the alphabet in order, or fewer than 8 distinct characters (real
+ * keys and generated passwords use many). Used to keep a real secret pasted into documentation at
+ * full severity.
  */
 export function looksLikeExample(value: string): boolean {
   return (
     PLACEHOLDER.test(value) ||
+    hasAlphabetRun(value) ||
     EXAMPLE_WORDS.test(value) ||
     /(.)\1{4,}/.test(value) ||
     new Set(value).size < 8

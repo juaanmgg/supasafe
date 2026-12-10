@@ -36,6 +36,14 @@ All notable changes to supasafe are documented here. The format follows
 
 ### Fixed
 
+- **SUPA-002** understands a loop in a migration that enables RLS on every table of the `public`
+  schema (`for t in select tablename from pg_tables where schemaname = 'public'`, or the same from
+  `information_schema.tables`). It covers the tables that exist when it runs; tables created later
+  are still checked. Loops over any other query are still not guessed.
+- **SUPA-002** no longer reads "create table" written inside a quoted name, such as a policy called
+  `"Users can create table rows"`, as a new table.
+- **SECRET-001**: a key that spells out the alphabet (`AbCdEfGh...`) was made up, so it is medium
+  instead of critical, wherever it is.
 - **SUPA-001** ignores made-up `service_role` JWTs: only tokens issued by Supabase, with a project
   and a full-length signature, count.
 - **SUPA-002** has fewer false positives:

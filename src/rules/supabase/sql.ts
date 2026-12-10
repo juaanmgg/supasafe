@@ -1,12 +1,14 @@
 /**
  * Minimal SQL pre-processing for migration analysis: blanks out comments and the
  * contents of string literals (keeping every newline so line numbers stay valid)
- * and records where dollar-quoted bodies ($$ ... $$) are.
+ * and records where dollar-quoted bodies ($$ ... $$) and quoted names ("...") are.
  */
 export interface PreparedSql {
   text: string;
   /** [start, end) ranges of dollar-quoted bodies in `text`. */
   dollarRanges: [number, number][];
+  /** [start, end) ranges of double-quoted names in `text`, such as a policy name. */
+  quotedRanges: [number, number][];
 }
 
 const blank = (s: string) => s.replace(/[^\n]/g, ' ');
@@ -14,6 +16,7 @@ const blank = (s: string) => s.replace(/[^\n]/g, ' ');
 export function prepareSql(sql: string): PreparedSql {
   let out = '';
   const dollarRanges: [number, number][] = [];
+  const quotedRanges: [number, number][] = [];
   let i = 0;
   while (i < sql.length) {
     const rest = sql.slice(i);
@@ -39,6 +42,7 @@ export function prepareSql(sql: string): PreparedSql {
     } else if (sql[i] === '"') {
       const end = sql.indexOf('"', i + 1);
       const stop = end === -1 ? sql.length : end + 1;
+      quotedRanges.push([out.length, out.length + (stop - i)]);
       out += sql.slice(i, stop);
       i = stop;
     } else {
@@ -55,7 +59,7 @@ export function prepareSql(sql: string): PreparedSql {
       }
     }
   }
-  return { text: out, dollarRanges };
+  return { text: out, dollarRanges, quotedRanges };
 }
 
 export function lineAt(text: string, index: number): number {

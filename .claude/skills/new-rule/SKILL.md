@@ -84,3 +84,5 @@ Use the `measure-corpus` skill. It runs on Juan's PC; only aggregated figures go
   value that looks real keeps its severity.
 - A made-up `service_role` JWT is not a key: SUPA-001 only counts tokens issued by Supabase, with a
   project and a full signature.
+- SQL text inside a double-quoted name (a policy called `"Users can create table rows"`) is not a
+  statement: SUPA-002 skips matches inside quoted names (`quotedRanges` of `prepareSql`).

@@ -230,6 +230,21 @@ describe('SECRET-001 in tests and docs', () => {
   });
 });
 
+describe('SECRET-001 values that spell out the alphabet', () => {
+  it('reports a key made of an alphabet run as medium, even in code', () => {
+    const fake = 'sk_' + 'live_' + '51AbCdEfGhIjKlMnOpQrStUvWx';
+    const res = findings({ 'deployment/cases/api.js': `const STRIPE_KEY = "${fake}";` });
+    expect(res).toHaveLength(1);
+    expect(res[0]?.severity).toBe('medium');
+    expect(JSON.stringify(res)).not.toContain(fake);
+  });
+
+  it('keeps a real-looking key critical', () => {
+    const res = findings({ 'src/api.js': `const k = "sk-proj-${realisticValue(48)}";` });
+    expect(res.map((f) => f.severity)).toEqual([undefined]);
+  });
+});
+
 describe('SECRET-001 never leaks the secret', () => {
   const [finding] = findings({ 'src/lib/claude.ts': `  'x-api-key': '${ANTHROPIC}',` });
 

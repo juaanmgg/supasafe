@@ -7,9 +7,12 @@
  *     end loop;
  *   end $$;
  *
- * Only fixed lists written in the code are understood: an array literal, an array variable
- * declared with a literal, or `select * from (values ...)`. Loops over a query (information_schema,
- * pg_tables...) are skipped on purpose: the tables they touch cannot be known from the code.
+ * Fixed lists written in the code are understood: an array literal, an array variable declared
+ * with a literal, or `select * from (values ...)`. So is a loop over every table of the public
+ * schema (`select tablename from pg_tables where schemaname = 'public'`, or the same from
+ * information_schema.tables), which reaches every public table that exists when it runs: its
+ * event has the key `public.*`. Loops over any other query are skipped on purpose: the tables they
+ * touch cannot be known from the code.
  */
 
 export interface LoopRlsEvent {
@@ -225,8 +228,33 @@ const FOREACH =
 const FOR_VALUES = /\bfor\s+([A-Za-z_]\w*)\s+in\s+select\s+\*\s+from\s*\(\s*values\b/gi;
 const VALUES_ALIAS = /^\s*\)\s*(?:as\s+)?[A-Za-z_]\w*\s*\(([^)]*)\)\s*loop\b/i;
 
-function eventsInBody(b: string, base: number): LoopRlsEvent[] {
+/** A loop over every table of the public schema, with nothing else in the query. */
+const FOR_ALL_TABLES =
+  /\bfor\s+([A-Za-z_]\w*)\s+in\s+select\s+(\*|tablename|table_name)\s+from\s+(pg_catalog\.pg_tables|pg_tables|information_schema\.tables)\s+where\s+(schemaname|table_schema)\s*=\s*'public'(\s+and\s+table_type\s*=\s*'base table')?\s+loop\b/gi;
+
+function allTablesEvents(b: string, base: number): LoopRlsEvent[] {
   const events: LoopRlsEvent[] = [];
+  for (const m of b.matchAll(FOR_ALL_TABLES)) {
+    const [, v, col, from, where, baseTable] = m.map((x) => x?.toLowerCase());
+    const pg = from!.endsWith('pg_tables');
+    // The columns must belong to the catalog that is queried; table_type only exists in one.
+    if (pg !== (where === 'schemaname') || (pg && baseTable)) continue;
+    const name = pg ? 'tablename' : 'table_name';
+    if (col !== '*' && col !== name) continue;
+    const start = m.index + m[0].length;
+    const end = endOfLoop(b, start);
+    if (end === undefined) continue;
+    const resolve: Resolve = (arg) => {
+      const a = arg.toLowerCase();
+      return a === `${v}.${name}` || (col === name && a === v) ? ['*'] : undefined;
+    };
+    events.push(...loopEvents(b, start, end, base, resolve).filter((e) => e.key === 'public.*'));
+  }
+  return events;
+}
+
+function eventsInBody(b: string, base: number): LoopRlsEvent[] {
+  const events: LoopRlsEvent[] = allTablesEvents(b, base);
   for (const m of b.matchAll(FOREACH)) {
     const list = /^array\b/i.test(m[2]!) ? arrayLiteral(m[2]!) : declaredArray(b, m[2]!);
     const start = m.index + m[0].length;
