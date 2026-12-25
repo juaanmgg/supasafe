@@ -197,7 +197,7 @@ OSV.dev.
 ```sh
 npm install
 npm test                # vitest
-npm run verify          # everything CI checks: tests, types, lint, build and npm audit
+npm run verify          # tests, types, lint, build and npm audit
 npm run check-package   # installs the package in an empty folder and uses it
 node dist/cli.js test/fixtures/vulnerable-vite-supabase
 ```

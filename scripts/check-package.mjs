@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const REPO = resolve(fileURLToPath(import.meta.url), '../..');
@@ -42,34 +42,68 @@ if (!npmCli) throw new Error('Run it with "npm run check-package"');
 const npm = (args, cwd) =>
   execFileSync(process.execPath, [npmCli, ...args], { cwd, encoding: 'utf8' });
 
-/** Stops any network use of the program: a connection attempt ends it with an error. */
-const guard = join(temp, 'no-network.mjs');
+/**
+ * Ends the program with an error when it connects to anything or starts another program than git,
+ * which could do it for it.
+ */
+const guard = join(temp, 'guard.mjs');
 writeFileSync(
   guard,
-  `import net from 'node:net';
-import dns from 'node:dns';
+  `import childProcess from 'node:child_process';
 import dgram from 'node:dgram';
+import dns from 'node:dns';
 import { syncBuiltinESMExports } from 'node:module';
-const stop = () => { console.error('NETWORK USED'); process.exit(99); };
-net.Socket.prototype.connect = stop;
-dns.lookup = stop;
-dns.promises.lookup = stop;
-dgram.Socket.prototype.send = stop;
+import net from 'node:net';
+import { basename } from 'node:path';
+const stop = (what) => () => {
+  console.error('BLOCKED: ' + what);
+  process.exit(99);
+};
+net.Socket.prototype.connect = stop('network');
+dgram.Socket.prototype.send = stop('network');
+for (const from of [dns, dns.promises, dns.Resolver.prototype, dns.promises.Resolver.prototype]) {
+  for (const name of Object.getOwnPropertyNames(from)) {
+    if (/^(?:lookup|resolve|reverse)/.test(name)) from[name] = stop('dns');
+  }
+}
+const { spawn } = childProcess.ChildProcess.prototype;
+childProcess.ChildProcess.prototype.spawn = function (options) {
+  if (!/^git(?:\\.exe)?$/.test(basename(options.file))) stop('program ' + options.file)();
+  return spawn.call(this, options);
+};
+for (const name of ['spawnSync', 'execSync', 'execFileSync']) {
+  childProcess[name] = stop('program, with ' + name);
+}
 syncBuiltinESMExports();
 `,
 );
-const noNetwork = ['--import', pathToFileURL(guard).href];
+
+/** Where supasafe runs: empty folders that must stay empty, and no CI variable to behave for. */
+const home = join(temp, 'home');
+const cwd = join(temp, 'cwd');
+mkdirSync(home);
+mkdirSync(cwd);
+const env = { HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home };
+for (const name of ['PATH', 'Path', 'SystemRoot']) {
+  if (process.env[name]) env[name] = process.env[name];
+}
 const node = (args) =>
-  spawnSync(process.execPath, [...noNetwork, ...args], { cwd: app, encoding: 'utf8' });
+  spawnSync(process.execPath, ['--import', pathToFileURL(guard).href, ...args], {
+    cwd,
+    env,
+    encoding: 'utf8',
+  });
 
 const listFiles = (dir) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile())
     .map((e) => join(e.parentPath, e.name))
     .sort();
+/** Changes when a file or a folder is added, removed or modified. */
 function hashOf(dir) {
   const hash = createHash('sha256');
-  for (const f of listFiles(dir)) hash.update(f).update(readFileSync(f));
+  hash.update(readdirSync(dir, { recursive: true }).sort().join('\n'));
+  for (const f of listFiles(dir)) hash.update(readFileSync(f));
   return hash.digest('hex');
 }
 
@@ -88,10 +122,15 @@ const installed = join(app, 'node_modules', 'supasafe');
 const cli = join(installed, 'dist', 'cli.js');
 const version = published ?? own.version;
 
-const extra = readdirSync(installed).filter(
-  (f) => !['dist', 'README.md', 'LICENSE', 'SECURITY.md', 'package.json'].includes(f),
-);
+const files = listFiles(installed).map((f) => relative(installed, f).replaceAll('\\', '/'));
+const top = ['LICENSE', 'README.md', 'SECURITY.md', 'package.json'];
+const extra = files.filter((f) => !top.includes(f) && !/^dist\/[\w/-]+\.js$/.test(f));
+const absent = [...top, 'dist/cli.js'].filter((f) => !files.includes(f));
 check('the package has only the expected files', extra.length === 0, extra.join(', '));
+check('the package has every expected file', absent.length === 0, absent.join(', '));
+const { packages } = JSON.parse(readFileSync(join(app, 'package-lock.json'), 'utf8'));
+const scripts = Object.keys(packages).filter((name) => packages[name].hasInstallScript);
+check('nothing runs when it is installed', scripts.length === 0, scripts.join(', '));
 const answer = npm(['exec', '--no', '--', 'supasafe', '--version'], app).trim();
 check(`the command answers ${version}`, answer === version, answer);
 
@@ -100,11 +139,20 @@ for (const [name, code] of [
   ['fetch', "fetch('http://127.0.0.1:65000')"],
   ['https', "import('node:https').then((m) => m.get('https://example.com'))"],
   ['net', "import('node:net').then((m) => m.connect(65000))"],
-  ['dns', "import('node:dns').then((m) => m.lookup('example.com', () => {}))"],
+  ['dns lookup', "import('node:dns').then((m) => m.lookup('example.com', () => {}))"],
+  ['dns resolve', "new (require('node:dns').Resolver)().resolve4('example.com', () => {})"],
+  ['another program', "import('node:child_process').then((m) => m.execFile('curl', ['-V']))"],
 ]) {
   const probe = node(['-e', code]);
-  check(`the network guard stops ${name}`, probe.status === 99, `exit ${probe.status}`);
+  check(`the guard stops ${name}`, probe.status === 99, `exit ${probe.status}`);
 }
+
+// Something written there by a test would hide that supasafe writes it too.
+const strange = execFileSync('git', ['status', '--porcelain', '--ignored', 'test/fixtures'], {
+  cwd: REPO,
+  encoding: 'utf8',
+});
+check('the example projects are as in git', strange === '', strange);
 
 const KEY_LIKE = /sk-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_.-]{20,}/g;
 for (const [name, exit] of [
@@ -120,7 +168,10 @@ for (const [name, exit] of [
     writeFileSync(join(evidence, `${name}.${format}.txt`), res.stdout + res.stderr);
     const label = `${name}, ${format}`;
     check(`${label}: exit code ${exit}`, res.status === exit, `exit ${res.status} ${res.stderr}`);
-    check(`${label}: no secret in full`, !secrets.some((s) => res.stdout.includes(s)));
+    check(
+      `${label}: no secret in full`,
+      !secrets.some((s) => (res.stdout + res.stderr).includes(s)),
+    );
     const findings =
       format === 'json'
         ? JSON.parse(res.stdout).findings.length
@@ -134,6 +185,9 @@ for (const [name, exit] of [
 
 const missing = node([cli, join(temp, 'does-not-exist')]);
 check('a folder that does not exist: exit code 2', missing.status === 2, `exit ${missing.status}`);
+
+const written = [...readdirSync(home), ...readdirSync(cwd)];
+check('supasafe leaves no files behind', written.length === 0, written.join(', '));
 
 for (const dir of readdirSync(temp)) {
   if (dir !== 'evidence') rmSync(join(temp, dir), { recursive: true, force: true });

@@ -26,9 +26,10 @@ npm run check-package -- 0.3.2   # the version published on npm, after a release
 ```
 
 It packs or downloads supasafe, installs it in a temporary folder and checks the version, the files
-in the package, the exit codes, the three formats on the two example projects, that no example
-secret is shown in full, that the scanned project is not modified and that supasafe opens no
-connections (it does not cover the `git` process that supasafe starts).
+in the package, that nothing runs when it is installed, the exit codes, the three formats on the two
+example projects and that no example secret is shown in full. It also checks that supasafe does not
+modify the project or leave files behind, opens no connections and starts no program other than
+`git`. What `git` does is not checked.
 
 ## 3. Use it for what changed
 
