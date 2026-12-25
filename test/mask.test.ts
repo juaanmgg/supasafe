@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { maskLine, maskSecret } from '../src/mask.js';
+import { excerpt, maskSecret } from '../src/mask.js';
 
 const ANTHROPIC = 'sk-ant-api03-FAKE-TEST-0000000000000000000000000000000000000a1b2';
 
@@ -21,15 +21,43 @@ describe('maskSecret', () => {
   });
 });
 
-describe('maskLine', () => {
-  it('replaces every occurrence of the secret and trims the line', () => {
-    const line = `  const k = "${ANTHROPIC}"; // ${ANTHROPIC}`;
-    const out = maskLine(line, [ANTHROPIC]);
-    expect(out).not.toContain(ANTHROPIC);
-    expect(out).toBe('const k = "sk-ant-****…a1b2"; // sk-ant-****…a1b2');
+/** The excerpt of `line` around `value`, masked as the rules do. */
+function show(line: string, value = ANTHROPIC): string {
+  const start = line.indexOf(value);
+  return excerpt(line, start, start + value.length, maskSecret(value));
+}
+
+describe('excerpt', () => {
+  it('keeps the name the value is assigned to', () => {
+    const lines: [string, string][] = [
+      [`  const k = "${ANTHROPIC}";`, 'const k = "sk-ant-****…a1b2";'],
+      [`API_KEY=${ANTHROPIC}`, 'API_KEY=sk-ant-****…a1b2'],
+      [`{ "api_key": "${ANTHROPIC}" }`, '{ "api_key": "sk-ant-****…a1b2" }'],
+      [`x(process.env.KEY || '${ANTHROPIC}')`, "… process.env.KEY || 'sk-ant-****…a1b2')"],
+      [`KEY=\${KEY:-${ANTHROPIC}}`, '… KEY:-sk-ant-****…a1b2}'],
+    ];
+    for (const [line, expected] of lines) expect(show(line)).toBe(expected);
   });
 
-  it('shortens very long lines', () => {
-    expect(maskLine('x'.repeat(500), []).length).toBeLessThanOrEqual(120);
+  it('hides everything else on the line, the same secret repeated included', () => {
+    expect(show(`const k = "${ANTHROPIC}"; // ${ANTHROPIC}`)).toBe(
+      'const k = "sk-ant-****…a1b2"; …',
+    );
+    expect(show(`login("admin", "hunter2", "${ANTHROPIC}", "hunter3")`)).toBe(
+      '… "sk-ant-****…a1b2", "…',
+    );
+  });
+
+  it('does not take another value for a name', () => {
+    expect(show(`prod ? "hunter" : "${ANTHROPIC}"`)).toBe('… "sk-ant-****…a1b2"');
+    expect(show(`{ "hunter2": "${ANTHROPIC}" }`)).toBe('… "sk-ant-****…a1b2" }');
+    expect(show(`curl -u hunter:${ANTHROPIC} x`)).toBe('… sk-ant-****…a1b2 …');
+    expect(show(`{ tok9f8a7b: "${ANTHROPIC}" }`)).toBe('… "sk-ant-****…a1b2" }');
+    // Far from the start of the line, the text is cut: what is left of a word is not a name.
+    expect(show(`${'x'.repeat(200)}: "${ANTHROPIC}"`)).toBe('… "sk-ant-****…a1b2"');
+  });
+
+  it('shortens very long excerpts', () => {
+    expect(excerpt('x'.repeat(500), 0, 500, 'x'.repeat(500)).length).toBeLessThanOrEqual(120);
   });
 });

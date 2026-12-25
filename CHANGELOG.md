@@ -6,6 +6,14 @@ All notable changes to supasafe are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- When a line contained more than one secret, the excerpt shown for a finding masked only the secret
+  of that finding and could show the others in full, in the terminal, JSON and SARIF. The excerpt now
+  shows only the masked value and the name it is assigned to, and hides the rest of the line. What is
+  detected and its severity do not change. If you shared or uploaded a report made with 0.3.0 or
+  earlier, check it for secrets and rotate any you find.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added

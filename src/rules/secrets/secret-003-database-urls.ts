@@ -1,4 +1,4 @@
-import { maskLine, maskSecret } from '../../mask.js';
+import { excerpt, maskSecret } from '../../mask.js';
 import type { Finding, Lang, Rule, SourceFile } from '../../types.js';
 import { isBrowserFile, PUBLIC_ENV_PREFIX } from '../shared/client-files.js';
 import { gitDetail, isEnvFile, withEnvGitNote } from '../shared/env-files.js';
@@ -93,13 +93,9 @@ const isHtmlPage = (path: string) =>
 
 type Place = 'browser' | 'public-env' | 'server';
 
-/** Masks the password where it appears in the URL, and anywhere else on the line. */
-function maskPassword(line: string, pw: string, index: number): string {
-  const masked = maskSecret(pw);
-  let out = line.slice(0, index) + masked + line.slice(index + pw.length);
-  if (pw.length >= 4) out = out.split(pw).join(masked);
-  return maskLine(out, []);
-}
+/** The URL with its password masked. The user is hidden too: it can repeat the password. */
+const maskUrl = (scheme: string, pw: string, host: string) =>
+  `${scheme}://…:${maskSecret(pw)}@${host}`;
 
 function check(file: SourceFile, place: Place): Finding[] {
   const findings: Finding[] = [];
@@ -115,14 +111,14 @@ function check(file: SourceFile, place: Place): Finding[] {
       const local = isLocalHost(host);
       // Docs only drop to medium when the URL looks like an example.
       const example = test || (doc && !isRealSupabaseProject(host, user) && looksLikeExample(pw));
-      const pwIndex = (m.index ?? 0) + m[0].length - host.length - 1 - pw.length;
+      const start = m.index ?? 0;
       findings.push({
         ruleId: ID,
         file: file.path,
         line: i + 1,
-        column: (m.index ?? 0) + 1,
+        column: start + 1,
         ...(local ? { severity: 'low' as const } : example && { severity: 'medium' as const }),
-        evidence: maskPassword(line, pw, pwIndex),
+        evidence: excerpt(line, start, start + m[0].length, maskUrl(scheme, pw, host)),
         details: {
           scheme: scheme.toLowerCase(),
           host,
