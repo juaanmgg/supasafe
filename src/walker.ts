@@ -16,7 +16,7 @@ const ENV_FILE = /^\.env(?:\.[\w.-]+)?$/;
 export const MAX_FILE_SIZE = 1024 * 1024; // 1 MB
 
 const BINARY_EXTENSIONS = new Set([
-  'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'ico', 'bmp', 'tiff', 'psd',
+  'heic', 'heif', 'icns', 'glb', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'ico', 'bmp', 'tiff', 'psd',
   'mp3', 'mp4', 'mov', 'avi', 'webm', 'wav', 'ogg', 'flac',
   'woff', 'woff2', 'ttf', 'otf', 'eot',
   'zip', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'tar',
@@ -28,7 +28,9 @@ const BINARY_EXTENSIONS = new Set([
 const TEXT_EXTENSION =
   /\.(?:[cm]?[jt]sx?|json[c5]?|ya?ml|toml|sql|html?|vue|svelte|astro|mdx?|txt|py|rb|php|go|rs|java|kt|swift|dart|cs|sh|ps1|ini|conf|cfg|properties|tfvars|pem|key)$/i;
 
-const LOCKFILE = /(?:^|[-.])lock(?:\.\w+)?$|^npm-shrinkwrap\.json$/;
+/** Often larger than 1 MB, and written by a tool: lockfiles, Yarn itself, drawings. */
+const GENERATED =
+  /(?:^|[-./])lock(?:\.\w+)?$|(?:^|\/)(?:npm-shrinkwrap\.json|\.pnp\.c?js|\.yarn\/.*)$|\.svg$/;
 
 /**
  * - binary: images, fonts, compiled files...
@@ -47,7 +49,7 @@ export interface SkippedPath {
 export function isWorthNaming({ path, reason }: SkippedPath): boolean {
   const name = posix.basename(path);
   if (reason === 'binary') return ENV_FILE.test(name) || TEXT_EXTENSION.test(name);
-  return !(reason === 'too-large' && LOCKFILE.test(name));
+  return !(reason === 'too-large' && GENERATED.test(path));
 }
 
 export interface WalkResult {
@@ -102,6 +104,13 @@ function utf16(buf: Buffer): 'utf-16le' | 'utf-16be' | undefined {
 function decode(buf: Buffer): string | undefined {
   const encoding = utf16(buf);
   if (!encoding && looksBinary(buf)) return undefined;
+  // UTF-16 with ordinary text added at the end (echo ... >> .env, from another terminal).
+  if (encoding && /[\t\r\n -~]{16}/.test(buf.toString('latin1'))) {
+    return buf
+      .toString('latin1')
+      .replace(/^(?:ÿþ|þÿ)/, '')
+      .replaceAll('\0', '');
+  }
   const text = new TextDecoder(encoding ?? 'utf-8').decode(buf);
   return encoding && text.includes('\0') ? undefined : text;
 }
@@ -121,12 +130,17 @@ const execFileAsync = promisify(execFile);
  * inside a git repository or git is not installed. It only reads the local index: no network.
  */
 export async function gitTrackedFiles(root: string): Promise<Set<string> | undefined> {
+  // Inside a git hook these name a repository, which may not be the one of this folder.
+  const env = { ...process.env };
+  for (const name of ['DIR', 'WORK_TREE', 'INDEX_FILE', 'COMMON_DIR', 'PREFIX']) {
+    delete env[`GIT_${name}`];
+  }
   try {
     const { stdout } = await execFileAsync(
       'git',
       // fsmonitor off: never start a helper program configured in the repository.
       ['-c', 'core.fsmonitor=false', 'ls-files', '-z', '--cached'],
-      { cwd: root, maxBuffer: 256 * 1024 * 1024, timeout: 30_000, windowsHide: true },
+      { cwd: root, env, maxBuffer: 256 * 1024 * 1024, timeout: 30_000, windowsHide: true },
     );
     return new Set(stdout.split('\0').filter(Boolean));
   } catch {
@@ -152,6 +166,8 @@ async function goesOutside(root: string, path: string): Promise<boolean> {
 export async function walk(root: string): Promise<WalkResult> {
   const unreadableDirs: string[] = [];
   const links: string[] = [];
+  /** Folders with a repository of their own, such as submodules. */
+  const nestedRepos: string[] = [];
   const toPosix = (abs: string) => relative(root, abs).split(sep).join('/');
 
   /** Lists a folder for fast-glob, writing down what it would leave out or fail at. */
@@ -166,7 +182,11 @@ export async function walk(root: string): Promise<WalkResult> {
         return done(null, []);
       }
       for (const e of found) {
-        if (e.isSymbolicLink() && e.name !== 'node_modules') links.push(toPosix(join(dir, e.name)));
+        const path = toPosix(join(dir, e.name));
+        if (e.isSymbolicLink() && e.name !== 'node_modules') links.push(path);
+        // fast-glob never enters a folder whose name has a line break.
+        if (e.isDirectory() && /[\n\r\u2028\u2029]/.test(e.name)) unreadableDirs.push(path);
+        if (e.name === '.git' && toPosix(dir) !== '') nestedRepos.push(toPosix(dir));
       }
       done(null, found);
     });
@@ -191,18 +211,31 @@ export async function walk(root: string): Promise<WalkResult> {
   }
 
   const tracked = await gitTrackedFiles(root);
+  const nested = new Map<string, Set<string> | undefined>();
+  for (const dir of nestedRepos) nested.set(dir, await gitTrackedFiles(join(root, dir)));
+  /** Asks the repository the file belongs to: the closest one. */
+  const isTracked = (path: string): boolean | undefined => {
+    if (nested.size > 0) {
+      for (let dir = posix.dirname(path); dir !== '.'; dir = posix.dirname(dir)) {
+        if (nested.has(dir)) return nested.get(dir)?.has(path.slice(dir.length + 1));
+      }
+    }
+    return tracked?.has(path);
+  };
 
   const result: WalkResult = {
     files: [],
     ignoredEnvFiles: [],
     skipped: [],
-    gitFailed: !tracked && hasGitFolder(root),
+    gitFailed:
+      (!tracked && hasGitFolder(root)) || [...nested.values()].some((files) => files === undefined),
   };
   // Whatever .gitignore says, a file committed before (or with "git add -f") is in the repository.
-  const isLeftOut = (path: string) => isIgnored(path, scopes) && !tracked?.has(path);
+  const isLeftOut = (path: string) => isIgnored(path, scopes) && !isTracked(path);
 
   for (const dir of unreadableDirs) {
-    if (dir === '' || !isIgnored(`${dir}/`, scopes)) {
+    const hasTracked = [...(tracked ?? [])].some((path) => path.startsWith(`${dir}/`));
+    if (dir === '' || hasTracked || !isIgnored(`${dir}/`, scopes)) {
       result.skipped.push({ path: dir === '' ? '.' : `${dir}/`, reason: 'unreadable' });
     }
   }
@@ -237,7 +270,8 @@ export async function walk(root: string): Promise<WalkResult> {
       continue;
     }
     const file: SourceFile = { path, content, lines: content.split(/\r?\n/) };
-    if (tracked) file.tracked = tracked.has(path);
+    const inGit = isTracked(path);
+    if (inGit !== undefined) file.tracked = inGit;
     if (ignored) result.ignoredEnvFiles.push(file);
     else result.files.push(file);
   }

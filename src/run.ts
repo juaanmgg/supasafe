@@ -89,7 +89,7 @@ export async function run(args: string[], io: Io = defaultIo): Promise<number> {
   try {
     const result = await scan(options.path);
     const report = buildReport(result, 'en');
-    if (report.filesScanned === 0) {
+    if (report.filesScanned === 0 && report.issues.length === 0) {
       // Not a 100/100: nothing was looked at.
       const reasons = report.notices.map((n) => `  - ${n.message}\n`).join('');
       io.stderr(`${TOOL_NAME}: ${messages('en').nothingScanned(options.path)}\n${reasons}`);

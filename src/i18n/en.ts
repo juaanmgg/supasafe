@@ -12,7 +12,7 @@ export const en = {
     link: (names: string) =>
       `Links to something outside this folder, which was not checked: ${names}`,
     'git-failed': (names: string) =>
-      'This folder is in a git repository, but git is not installed or did not answer. Files in ' +
+      'This folder is in a git repository or has one, but git is not installed or did not answer. Files in ' +
       '.gitignore that were committed anyway may be missing from this report' +
       (names ? `, and I cannot tell whether these are in the repository: ${names}` : '.'),
   },

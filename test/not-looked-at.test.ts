@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, symlinkSync } from 'node:fs';
+import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EXIT_FINDINGS, EXIT_OK, EXIT_USAGE, FORMATS, run } from '../src/run.js';
@@ -83,11 +83,12 @@ describe('files that were skipped', () => {
       'dist/bundle.js': 'a'.repeat(MAX_FILE_SIZE + 1),
       'package-lock.json': 'a'.repeat(MAX_FILE_SIZE + 1),
       'logo.png': 'x',
+      '.yarn/releases/yarn-4.cjs': 'a'.repeat(MAX_FILE_SIZE + 1),
       '.DS_Store': Buffer.from([0, 0, 0, 1]),
     });
     await expectWarning(root, 'Larger than 1 MB', 'dist/bundle.js');
     const json = JSON.parse((await cli(root, 'json')).out);
-    expect(json.skippedFiles).toBe(4);
+    expect(json.skippedFiles).toBe(5);
     expect(json.skipped).toContainEqual({ path: 'logo.png', reason: 'binary' });
     expect(json.notices[0].files).toEqual(['dist/bundle.js']);
   });
@@ -105,15 +106,19 @@ describe('files that were skipped', () => {
     expect(JSON.parse((await cli(root, 'json')).out).notices[0].files).toHaveLength(8);
   });
 
-  it('names a link to something outside the folder, not one inside it', async () => {
-    const outside = project({ 'shared.env': 'A=1' });
-    const root = project({ 'src/a.ts': 'x' });
-    symlinkSync(join(outside, 'shared.env'), join(root, '.env'));
-    symlinkSync(join(root, 'src/a.ts'), join(root, 'src/b.ts'));
-    symlinkSync(outside, join(root, 'node_modules'));
-    await expectWarning(root, 'outside this folder', '.env');
-    expect(JSON.parse((await cli(root, 'json')).out).skippedFiles).toBe(1);
-  });
+  // Windows only lets the administrator create them.
+  it.skipIf(process.platform === 'win32')(
+    'names a link to something outside the folder, not one inside it',
+    async () => {
+      const outside = project({ 'shared.env': 'A=1' });
+      const root = project({ 'src/a.ts': 'x' });
+      symlinkSync(join(outside, 'shared.env'), join(root, '.env'));
+      symlinkSync(join(root, 'src/a.ts'), join(root, 'src/b.ts'));
+      symlinkSync(outside, join(root, 'node_modules'));
+      await expectWarning(root, 'outside this folder', '.env');
+      expect(JSON.parse((await cli(root, 'json')).out).skippedFiles).toBe(1);
+    },
+  );
 
   // The administrator can read everything. scripts/check-package.mjs also covers that case.
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
@@ -126,6 +131,12 @@ describe('files that were skipped', () => {
       await expectWarning(root, 'No permission to read', 'private/, .env');
     },
   );
+});
+
+it.skipIf(process.platform === 'win32')('names a folder with a line break', async () => {
+  const root = project({ 'src/a.ts': 'x', 'odd\nname/b.ts': 'x' });
+  const json = JSON.parse((await cli(root, 'json')).out);
+  expect(json.notices[0].files).toEqual(['odd\nname/']);
 });
 
 describe('UTF-16 files, as Windows PowerShell saves them', () => {
@@ -141,6 +152,18 @@ describe('UTF-16 files, as Windows PowerShell saves them', () => {
     await expectFinding(project({ 'config.env.ts': content }), 'SECRET-001', 'config.env.ts:1');
   });
 
+  it('reads both parts when ordinary text was added at the end', async () => {
+    const start = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('A=1\r\n', 'utf16le')]);
+    for (const [first, second] of [
+      [start, Buffer.from(text)],
+      [Buffer.concat([Buffer.from([0xff, 0xfe]), le]), Buffer.from('OTHER_VARIABLE=123456789\n')],
+    ]) {
+      const root = project({ '.env': Buffer.concat([first!, second!]) });
+      const json = JSON.parse((await cli(root, 'json')).out);
+      expect(json.findings.map((f: { ruleId: string }) => f.ruleId)).toEqual(['SECRET-001']);
+    }
+  });
+
   it('takes the mark of UTF-8 out of the first line', async () => {
     const root = project({ 'a.ts': `\uFEFFconst key = '${KEY}';` });
     const json = JSON.parse((await cli(root, 'json')).out);
@@ -154,6 +177,12 @@ describe('nothing to check', () => {
     expect(code).toBe(EXIT_USAGE);
     expect(out).toBe('');
     expect(err).toContain('nothing to check');
+  });
+
+  it('is not an error when a .env in .gitignore had something to report', async () => {
+    const root = project({ '.env': `VITE_DATABASE_URL=${DB_URL}` });
+    writeFileSync(join(root, '.gitignore'), '*');
+    expect((await cli(root, 'json')).code).toBe(EXIT_FINDINGS);
   });
 
   it('says why when every file was skipped', async () => {
@@ -173,7 +202,7 @@ describe('git', () => {
 
   it.each([
     ['is not installed', () => vi.stubEnv('PATH', '')],
-    ['fails', (root: string) => vi.stubEnv('GIT_DIR', join(root, 'nowhere'))],
+    ['fails', (root: string) => writeFileSync(join(root, '.git/index'), 'broken')],
   ])('warns when the folder is a repository and git %s', async (_name, breakGit) => {
     const root = project({ '.gitignore': '.env\n', '.env': `KEY=${KEY}`, 'src/a.ts': 'x' });
     git(root, 'init', '-q');
@@ -181,8 +210,32 @@ describe('git', () => {
     breakGit(root);
     await expectWarning(join(root), 'git is not installed or did not answer', '.env');
     const sub = project({ 'web/a.ts': 'x' });
-    execFileSync('mkdir', [join(sub, '.git')], { env: { PATH: '/usr/bin:/bin' } });
+    mkdirSync(join(sub, '.git'));
     await expectWarning(join(sub, 'web'), 'git is not installed or did not answer', 'committed');
+  });
+
+  it('asks the repository that each file belongs to', async () => {
+    const root = project({
+      'src/a.ts': 'x',
+      'backend/db.js': `connect("${DB_URL}")`,
+      'backend/new.js': `connect("${DB_URL}")`,
+    });
+    git(root, 'init', '-q');
+    git(join(root, 'backend'), 'init', '-q');
+    git(join(root, 'backend'), 'add', 'db.js');
+    const json = JSON.parse((await cli(root, 'json')).out);
+    expect(json.findings.map((f: { file: string }) => f.file)).toEqual(['backend/db.js']);
+    expect(json.coverage.map((c: { details: object }) => c.details)).toEqual([
+      { files: 'backend/new.js' },
+    ]);
+  });
+
+  it('is not misled by the variables of a git hook', async () => {
+    const root = project({ 'web/db.js': `connect("${DB_URL}")` });
+    git(root, 'init', '-q');
+    git(root, 'add', '.');
+    vi.stubEnv('GIT_DIR', join(root, '.git'));
+    expect((await cli(join(root, 'web'), 'json')).code).toBe(EXIT_FINDINGS);
   });
 
   it('says nothing about git when the folder is not a repository', async () => {
