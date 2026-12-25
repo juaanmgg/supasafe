@@ -457,6 +457,18 @@ describe('SUPA-002 tables created inside a DO block', () => {
     expect(tablesWithoutRls({ [M1]: block(body) })).toEqual([`public.todos ${M1}:1`]);
   });
 
+  it('does not count a drop inside a function, which may never be called', () => {
+    const f = 'create function f() returns void as $$ begin drop table if exists todos; end $$;';
+    expect(tablesWithoutRls({ [M1]: `${NO_RLS}\n${f}` })).toEqual([`public.todos ${M1}:1`]);
+  });
+
+  it('takes a short time with thousands of tables', () => {
+    const many = Array.from({ length: 15_000 }, (_, i) => `create table t${i} (id int);`);
+    const start = performance.now();
+    expect(tablesWithoutRls({ [M1]: block(many.join('\n')) })).toHaveLength(15_000);
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
+
   it('understands a quoted language', () => {
     const sql = "do language 'plpgsql' $$ begin create table todos (id int); end $$;";
     expect(tablesWithoutRls({ [M1]: sql })).toEqual([`public.todos ${M1}:1`]);
@@ -494,6 +506,7 @@ describe('SUPA-002 SQL that used to hide the tables after it', () => {
     ['an escape string', "insert into a values (E'Don\\'t share');"],
     ['an escape string that ends in a backslash', "insert into a values (e'C:\\\\');"],
     ['a normal string that ends in a backslash', "insert into a values ('C:\\');"],
+    ['a path in a comment', '/* used by supabase/functions/*.ts */'],
     ['a nested comment', "/* out /* in */ it's */"],
   ])('%s', (_name, sql) => {
     expect(tablesWithoutRls({ [M1]: `${sql}\n${NO_RLS}` })).toEqual([`public.todos ${M1}:2`]);

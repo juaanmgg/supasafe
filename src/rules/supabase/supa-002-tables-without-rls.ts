@@ -4,7 +4,7 @@ import { at, bullets } from '../shared/prompt.js';
 import { rlsCheckSql } from './rls-check-sql.js';
 import { hasRlsEventTrigger } from './rls-event-trigger.js';
 import { blankComments, isDoBlock, rlsInDoLoops } from './rls-loops.js';
-import { IDENT, QUALIFIED, inRanges, lineAt, parseQualified, prepareSql } from './sql.js';
+import { IDENT, QUALIFIED, inRanges, lineCounter, parseQualified, prepareSql } from './sql.js';
 
 const ID = 'SUPA-002';
 
@@ -95,6 +95,9 @@ function eventsOf(file: SourceFile): Event[] {
     text += raw.slice(text.length, start) + blankComments(raw.slice(start, end));
   text += raw.slice(text.length);
   const events: Event[] = [];
+  const lineOf = lineCounter(text);
+  // A function body runs when it is called, if ever: its "drop table" does not count.
+  const functions = dollarRanges.filter(([start]) => !isDoBlock(text, start));
   // "create table" written inside a quoted name, e.g. create policy "Users can create table rows".
   const quoted = (m: RegExpMatchArray) => inRanges(m.index!, quotedRanges);
 
@@ -108,7 +111,7 @@ function eventsOf(file: SourceFile): Event[] {
       name: key,
       ifNotExists: m[2] !== undefined,
       file: file.path,
-      line: lineAt(text, m.index),
+      line: lineOf(m.index),
       index: m.index,
     });
   }
@@ -123,7 +126,7 @@ function eventsOf(file: SourceFile): Event[] {
         if (m[1] || inRanges(m.index, [...body.dollarRanges, ...body.quotedRanges])) continue;
         const { key } = keyOf(m[3]!);
         const index = from + indexOf(m.index);
-        const line = lineAt(text, index);
+        const line = lineOf(index);
         events.push({
           kind: 'create',
           key,
@@ -172,7 +175,7 @@ function eventsOf(file: SourceFile): Event[] {
     });
   }
   for (const m of text.matchAll(DROP)) {
-    if (quoted(m)) continue;
+    if (quoted(m) || inRanges(m.index, functions)) continue;
     const list = m[1]!.replace(/\b(?:cascade|restrict)\b/gi, '');
     for (const name of list.match(new RegExp(QUALIFIED, 'g')) ?? []) {
       events.push({ kind: 'drop', key: keyOf(name).key, index: m.index });

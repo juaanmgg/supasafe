@@ -13,7 +13,10 @@ export interface PreparedSql {
 
 const blank = (s: string) => s.replace(/[^\n]/g, ' ');
 
-/** Index after the block comment that starts at `i`. In Postgres they can be nested. */
+/**
+ * Index after the block comment that starts at `i`. In Postgres they can be nested; one that never
+ * closes that way (a path such as "functions/*.ts" in it) ends at the first mark.
+ */
 function endOfComment(sql: string, i: number): number {
   const mark = /\/\*|\*\//g;
   mark.lastIndex = i;
@@ -22,7 +25,8 @@ function endOfComment(sql: string, i: number): number {
     depth += m[0] === '/*' ? 1 : -1;
     if (depth === 0) return mark.lastIndex;
   }
-  return sql.length;
+  const end = sql.indexOf('*/', i + 2);
+  return end === -1 ? sql.length : end + 2;
 }
 
 export function prepareSql(sql: string): PreparedSql {
@@ -76,10 +80,18 @@ export function prepareSql(sql: string): PreparedSql {
   return { text: out, dollarRanges, quotedRanges };
 }
 
-export function lineAt(text: string, index: number): number {
+/** Line of each index of a text. Fast when the indexes come in order, as in a list of matches. */
+export function lineCounter(text: string): (index: number) => number {
   let line = 1;
-  for (let i = 0; i < index; i++) if (text[i] === '\n') line++;
-  return line;
+  let from = 0;
+  return (index) => {
+    if (index < from) [line, from] = [1, 0];
+    for (let i = text.indexOf('\n', from); i !== -1 && i < index; i = text.indexOf('\n', from)) {
+      line++;
+      from = i + 1;
+    }
+    return line;
+  };
 }
 
 export function inRanges(index: number, ranges: [number, number][]): boolean {
