@@ -11,7 +11,7 @@ npx supasafe
 Real output on a small vulnerable Vite + Supabase app (shortened where marked `[…]`):
 
 ```
-supasafe v0.3.1 · 13 files scanned in my-app
+supasafe v0.3.2 · 13 files scanned in my-app
 
   Score 25/100   4 critical · 1 high · 0 medium · 0 low
 
@@ -162,7 +162,7 @@ the code is still in your git history, so rotate it anyway (or use a tool that s
 - **No network:** supasafe makes no network requests.
 - **No telemetry:** it does not collect or send anything, not even usage statistics.
 - **Secrets always masked** (`sk-ant-****…a1b2`): in the terminal, in JSON, in SARIF and in the fix
-  prompts. A full key is never printed.
+  prompts. Masking is a safety net, so look at a report before you share it.
 - It only scans local folders you point it at, never websites or URLs, and it never runs code
   from your project.
 - It respects your `.gitignore` and skips `node_modules`, `.git`, binary files and files larger
