@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { excerpt, maskSecret } from '../../mask.js';
+import { excerpt, isNamePosition, looksLikeName, maskSecret } from '../../mask.js';
 import type { Finding, Rule, Severity, SourceFile } from '../../types.js';
 import { isNodeScript } from '../shared/client-files.js';
 import { isLocalHost } from '../shared/local-hosts.js';
@@ -227,6 +227,19 @@ function matchesOnLine(line: string, unquoted: boolean): Match[] {
   return out.filter((x) => (seen.has(x.value) ? false : (seen.add(x.value), true)));
 }
 
+/** Our own names for secrets passed directly to a function, with no name in the code. */
+const LABELS = new Set(['jwt.sign', 'session secret']);
+
+/** The name to show. One that could have another secret glued to it is not shown. */
+function safeName(line: string, { name, column }: Match): string {
+  if (LABELS.has(name)) return name;
+  const index = line.indexOf(name, column - 1);
+  return looksLikeName(name) && isNamePosition(line, index) ? name : 'app secret';
+}
+
+/** Longer lines are minified code or data. */
+const MAX_LINE = 500;
+
 const COMMENT = /^\s*(?:\/\/|#(?!!)|\*|\/\*|--|;|<!--)/;
 
 const YAML = /\.ya?ml$/;
@@ -380,7 +393,7 @@ function check(file: SourceFile, allFiles: SourceFile[]): Finding[] {
       if (top) devSection = DEV_SECTION.test(top[1]!);
       if (devSection) return;
     }
-    if (COMMENT.test(line) || line.length > 500) return;
+    if (COMMENT.test(line) || line.length > MAX_LINE) return;
     for (const m of matchesOnLine(line, unquoted)) {
       // In tests and docs, obvious placeholders ("your-secret-here") are just instructions.
       if (example && PLACEHOLDER.test(m.value)) continue;
@@ -403,7 +416,7 @@ function check(file: SourceFile, allFiles: SourceFile[]): Finding[] {
         severity,
         evidence: excerpt(line, m.valueIndex, m.valueIndex + m.value.length, maskSecret(m.value)),
         details: {
-          name: m.name,
+          name: safeName(line, m),
           kind: m.kind,
           strength: s,
           length: String(m.value.length),
@@ -504,6 +517,13 @@ export const secret002: Rule = {
   severity: 'critical', // weak; short/hardcoded and local compose files high; tests, docs and local .env medium; local scripts low
   category: 'secrets',
   appliesTo,
+  // Not the weak ones: they are public, and words such as "secret" are all over the report.
+  secretsIn: (text) =>
+    text.length > MAX_LINE
+      ? []
+      : matchesOnLine(text, true)
+          .map((m) => m.value)
+          .filter((v) => strength(v) !== 'weak'),
   check: ({ files, allFiles }) => ({ findings: files.flatMap((f) => check(f, allFiles)) }),
   text: {
     en: {

@@ -11,6 +11,16 @@ const DASHBOARD = 'https://supabase.com/dashboard/project/_/settings/api-keys';
 const JWT =
   /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.(eyJ[A-Za-z0-9_-]{10,})\.([A-Za-z0-9_-]{10,})/g;
 const SECRET_KEY = /(?<![A-Za-z0-9_-])sb_secret_[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g;
+/** A JWT with whatever is glued before it. Starts only where a word starts, to stay linear. */
+const GLUED_JWT =
+  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{13,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g;
+/** Any of the two kinds of key, also glued to other text. */
+const anyKeyIn = (text: string): string[] => [
+  ...(text.match(GLUED_JWT) ?? [])
+    .filter((m) => m.includes('eyJ'))
+    .map((m) => m.slice(m.indexOf('eyJ'))),
+  ...(text.match(/sb_secret_[A-Za-z0-9_-]{20,}/g) ?? []),
+];
 /** Env var names with a prefix that the bundler ships to the browser. */
 const PUBLIC_NAME = String.raw`${PUBLIC_ENV_PREFIX}[A-Z0-9_]*SERVICE_ROLE[A-Z0-9_]*\b`;
 const ENV_OBJECT = String.raw`(?:\bimport\.meta\.env|\bprocess\.env)`;
@@ -362,6 +372,7 @@ export const supa001: Rule = {
   severity: 'critical', // tests and docs: medium; untracked .env without a public prefix: low
   category: 'supabase',
   appliesTo: (file) => !LOCKFILE.test(file.path),
+  secretsIn: anyKeyIn,
   check: ({ files, allFiles, ignoredEnvFiles = [] }) => ({
     findings: [
       ...files.flatMap((f) => check(f, placeOf(f, allFiles))),

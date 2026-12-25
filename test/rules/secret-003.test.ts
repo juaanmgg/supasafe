@@ -213,6 +213,85 @@ describe('SECRET-003 negatives', () => {
   });
 });
 
+describe('SECRET-003 passwords that are not percent-encoded', () => {
+  const HOST = 'db.prod.fake-test.com';
+  it.each(['a@b1#c', 'abc@def/gh', 'abc@def:9x', 'abc@def?gh', 'a@b@c-FAKE'])(
+    'reads the whole password and the real host (%s)',
+    (pw) => {
+      const f = one('.env', `DATABASE_URL=postgres://app:${pw}@${HOST}:5432/app`);
+      expect(f.details?.host).toBe(HOST);
+      expect(f.severity).toBeUndefined(); // critical: it does not point to this computer
+      expect(f.evidence).toBe(`DATABASE_URL=postgres://…:****@${HOST}…`);
+    },
+  );
+
+  it.each([
+    ['localhost:5432/app,admin@company.com', 'low'],
+    ['localhost/app;user@company.com', 'low'],
+    [`${HOST}/appADMIN_EMAIL=me@company.com`, undefined],
+  ])('keeps the first host when it looks like one, but does not show it (%s)', (rest, severity) => {
+    const f = one('.env', `DB=postgres://app:${PW}@${rest}`);
+    expect(f.severity).toBe(severity);
+    expect(f.details?.host).toBe('…');
+  });
+
+  it.each(['abc@de"f', 'abc@de<f', 'abc@de://f', 'abc@de\\nf', 'abc@de?f=g'])(
+    'never shows a piece of the password as the host (%s)',
+    (pw) => {
+      for (const host of [HOST, 'DB.Prod.com', '${DB_HOST}', '[::1]']) {
+        const res = findings({ '.env': `DB=postgres://app:${pw}@${host}/x` });
+        expect(JSON.stringify(res)).not.toMatch(/@de|"de"/);
+      }
+    },
+  );
+
+  // An email or another URL later on the line is not the host, and must not change the finding.
+  it.each([
+    ['{"db":"postgres://app:Fk7x@db/app","email":"me@acme.com"}', 'low'],
+    ['DB=postgres://app:Fk7x@db/app?owner=me@acme.com', 'low'],
+    ['x: postgres://app:Fk7x@db/app#me@acme.com', 'low'],
+    ['x: postgres://app:Fk7x@api/app|me@acme.com', 'low'],
+    ['x: mysql://app:Fk7x@postgres/example@corp.io', 'low'],
+    [
+      "const u=`postgres://app:Fk7x@db.acme-prod.com:${PORT}/app`,mail='example@acme.com'",
+      undefined,
+    ],
+    ['{"db":"postgres://app:Fk7x@db","note":"your-app","email":"me@acme.com"}', 'low'],
+  ])('keeps the finding with an email on the line (%s)', (line, severity) => {
+    const f = one('src/a.ts', line);
+    expect(f.severity).toBe(severity);
+    expect(JSON.stringify(f)).not.toContain('Fk7x');
+    expect(f.details?.host).not.toBe('acme.com');
+  });
+
+  it.each([
+    '{"db":"postgres://app:Fk7x@HOST/app","email":"me@acme.com"}',
+    "const u=`postgres://app:Fk7x@${HOST}/app`,mail='me@acme.com'",
+  ])('still ignores a placeholder host with an email on the line (%s)', (line) => {
+    expect(findings({ 'src/a.ts': line })).toHaveLength(0);
+  });
+
+  it('reads two URLs on a line separately', () => {
+    const res = findings({
+      'c.json': '{"a":"mysql://a:Fk7x@db/x","b":"mysql://b:Zz9w@db2.acme-prod.com/y"}',
+    });
+    expect(res.map((f) => [f.severity, f.details?.host])).toEqual([
+      ['low', 'db'],
+      [undefined, 'db2.acme-prod.com'],
+    ]);
+    expect(JSON.stringify(res)).not.toMatch(/Fk7x|Zz9w/);
+  });
+
+  it('does not take an "@" of the query or of the next URL for the end of the password', () => {
+    const query = one('.env', `DB=postgres://app:${PW}@${HOST}/app?user=me@other.com`);
+    expect(query.details?.host).toBe('…');
+    const two = findings({
+      '.env': `A=mysql://a:${PW}@${HOST}/x,mysql://b:${PW}@db2.fake-test.com/y`,
+    });
+    expect(two.map((f) => f.details?.host)).toEqual([HOST, 'db2.fake-test.com']);
+  });
+});
+
 describe('SECRET-003 never shows the password', () => {
   const files = {
     '.env': `DATABASE_URL=postgres://postgres:${PW}@${SUPA_HOST}:5432/postgres # pw ${PW}`,

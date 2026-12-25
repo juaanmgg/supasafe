@@ -15,7 +15,9 @@ import {
 
 interface Provider {
   name: string;
-  pattern: RegExp;
+  /** The key itself. To be reported, it must not be glued to other key-like characters. */
+  shape: string;
+  pattern?: RegExp;
   dashboard: string;
   envVar: string;
 }
@@ -24,31 +26,30 @@ interface Provider {
 const B = '(?<![A-Za-z0-9_-])';
 const E = '(?![A-Za-z0-9_-])';
 
-const PROVIDERS: Provider[] = [
+const PROVIDER_LIST: Provider[] = [
   {
     name: 'Anthropic',
-    pattern: new RegExp(`${B}sk-ant-[A-Za-z0-9_-]{32,}${E}`, 'g'),
+    shape: 'sk-ant-[A-Za-z0-9_-]{32,}',
     dashboard: 'https://console.anthropic.com/settings/keys',
     envVar: 'ANTHROPIC_API_KEY',
   },
   {
     name: 'OpenAI',
     // Project/service-account/admin keys, plus legacy keys (which contain "T3BlbkFJ").
-    pattern: new RegExp(
-      `${B}(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{32,}|sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20})${E}`,
-      'g',
-    ),
+    shape:
+      '(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{32,}|sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20})',
     dashboard: 'https://platform.openai.com/api-keys',
     envVar: 'OPENAI_API_KEY',
   },
   {
     name: 'Stripe',
-    pattern: new RegExp(`${B}(?:sk|rk)_live_[A-Za-z0-9]{20,}${E}`, 'g'),
+    shape: '(?:sk|rk)_live_[A-Za-z0-9]{20,}',
     dashboard: 'https://dashboard.stripe.com/apikeys',
     envVar: 'STRIPE_SECRET_KEY',
   },
   {
     name: 'AWS',
+    shape: '(?:AKIA|ASIA)[A-Z0-9]{16}',
     // Not inside a longer token or a base64 blob (an SRI hash such as "sha384-...AKIA...").
     pattern: /(?<![A-Za-z0-9+/-])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9+/])/g,
     dashboard: 'https://console.aws.amazon.com/iam/home#/security_credentials',
@@ -56,11 +57,19 @@ const PROVIDERS: Provider[] = [
   },
   {
     name: 'GitHub',
-    pattern: new RegExp(`${B}(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,})${E}`, 'g'),
+    shape: '(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{22,})',
     dashboard: 'https://github.com/settings/tokens',
     envVar: 'GITHUB_TOKEN',
   },
 ];
+
+const PROVIDERS = PROVIDER_LIST.map((p) => ({
+  ...p,
+  pattern: p.pattern ?? new RegExp(`${B}${p.shape}${E}`, 'g'),
+}));
+
+/** Any key, also glued to other text (two lines of a .env joined by a missing line break). */
+const ANY_KEY = new RegExp(PROVIDER_LIST.map((p) => p.shape).join('|'), 'g');
 
 const LOCKFILES = new Set([
   'package-lock.json',
@@ -230,6 +239,7 @@ export const secret001: Rule = {
   severity: 'critical',
   category: 'secrets',
   appliesTo,
+  secretsIn: (text) => text.match(ANY_KEY) ?? [],
   check: ({ files, allFiles }) => ({ findings: files.flatMap((f) => check(f, allFiles)) }),
   text: {
     en: {

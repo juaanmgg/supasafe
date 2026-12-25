@@ -23,9 +23,30 @@ const KEY_BODY = realisticValue(64, 13);
 const UNKNOWN = realisticValue(24, 11);
 const WORD = 'hunter2-Correct.Horse';
 
+/** A password that is not URL-encoded, so the URL can be read in more than one way. */
+const ODD_PASSWORD = `abc@${realisticValue(18, 29).toLowerCase()}#x9`;
+const GITHUB = `ghp_${realisticValue(36, 31)}`;
+/** Letters and two digits, as people choose them: glued to a name, it still looks like one. */
+const HUMAN = 'Sunflower42Garden';
+const PHRASE = 'correct-horse-battery-staple';
+
 const DB_URL = `postgres://admin:${DB_PASSWORD}@db.acme-prod.com/app`;
 const PEM = `-----BEGIN PRIVATE KEY-----\\n${KEY_BODY}\\n-----END PRIVATE KEY-----`;
-const SECRETS = [KEY, DB_PASSWORD, SERVICE_ROLE, APP_SECRET, KEY_BODY, UNKNOWN, WORD];
+const SECRETS = [
+  KEY,
+  DB_PASSWORD,
+  SERVICE_ROLE,
+  APP_SECRET,
+  KEY_BODY,
+  UNKNOWN,
+  WORD,
+  ODD_PASSWORD,
+  // The part between the two symbols, which could be taken for the host.
+  ODD_PASSWORD.slice(4, -3),
+  GITHUB,
+  PHRASE,
+  HUMAN,
+];
 
 /** What makes each rule report something, as a JavaScript expression or an SQL statement. */
 const TRIGGERS: Record<string, { file: string; code: string }> = {
@@ -135,5 +156,140 @@ describe('no output contains a full secret', () => {
     expect(out.json).toContain('SECRET-001');
     expect(out.json).toContain('SECRET-003');
     for (const format of FORMATS) expect([format, leaked(out[format]!)]).toEqual([format, []]);
+  });
+
+  const one: [string, string, string, string][] = [
+    [
+      'SECRET-002',
+      'two .env lines joined, known key',
+      '.env',
+      `API_KEY=${KEY}JWT_SECRET="${APP_SECRET}"`,
+    ],
+    [
+      'SECRET-002',
+      'two .env lines joined, GitHub',
+      '.env',
+      `TOKEN=${GITHUB}JWT_SECRET="${APP_SECRET}"`,
+    ],
+    [
+      'SECRET-002',
+      'two .env lines joined, unknown',
+      '.env',
+      `KEY=${UNKNOWN}JWT_SECRET="${APP_SECRET}"`,
+    ],
+    [
+      'SECRET-001',
+      'a chosen password joined',
+      '.env',
+      `ADMIN_PASSWORD=${HUMAN}OPENAI_API_KEY="${KEY}"`,
+    ],
+    [
+      'SECRET-002',
+      'a chosen password with a comma, joined',
+      '.env',
+      `ADMIN_PASSWORD=Fake77,${PHRASE}_JWT_SECRET="${APP_SECRET}"`,
+    ],
+    [
+      'SECRET-002',
+      'a chosen password joined',
+      '.env',
+      `ADMIN_PASSWORD=${HUMAN}JWT_SECRET="${APP_SECRET}"`,
+    ],
+    [
+      'SECRET-002',
+      'a chosen password joined, YAML',
+      'a.yml',
+      `pass: ${HUMAN}JWT_SECRET: "${APP_SECRET}"`,
+    ],
+    [
+      'SECRET-002',
+      'a secret glued to the name',
+      'server/a.ts',
+      `x.jwt_secret_${UNKNOWN} = "${APP_SECRET}";`,
+    ],
+    [
+      'SECRET-003',
+      '"@" and "#" in the password',
+      '.env',
+      `DB=postgres://u:${ODD_PASSWORD}@db.acme-prod.com/x`,
+    ],
+    ['SECRET-001', 'a passphrase as a key', 'src/a.ts', `const c = { "${PHRASE}": "${KEY}" };`],
+    ['SECRET-001', 'a passphrase as a user', 'deploy.sh', `curl -u ${PHRASE}:"${KEY}"`],
+    ['SECRET-001', 'a key in the file name', `src/${GITHUB}.ts`, `const k = "${KEY}";`],
+    [
+      'SUPA-002',
+      'a key as a table',
+      'supabase/migrations/1.sql',
+      `create table "${GITHUB}" (id uuid);`,
+    ],
+  ];
+  for (const [id, name, file, line] of one) {
+    it(`${id}, ${name}`, async () => {
+      const out = await outputs({ ...SUPABASE_CLIENT, [file]: `${line}\n` });
+      expect(out.json).toContain(id);
+      for (const format of FORMATS) expect([format, leaked(out[format]!)]).toEqual([format, []]);
+    });
+  }
+
+  /** Lines made of random pieces, separators and order. Seeded, so a failure can be repeated. */
+  it('random lines that mix every kind of secret', async () => {
+    let x = 20261225;
+    const pick = <T>(items: readonly T[]): T => {
+      x = (x * 1103515245 + 12345) % 2147483648;
+      return items[Math.floor(x / 65536) % items.length]!; // the low bits repeat too soon
+    };
+    const names = ['API_KEY', 'JWT_SECRET', 'adminPassword', 'x-api-key', 'DATABASE_URL'];
+    const values = [HUMAN, KEY, GITHUB, SERVICE_ROLE, APP_SECRET, UNKNOWN, WORD, DB_URL, PEM];
+    values.push(`mysql://root:${ODD_PASSWORD}@db.acme-prod.com/x`);
+    const shapes: ((n: string, v: string) => string)[] = [
+      (n, v) => `${n}=${v}`,
+      (n, v) => `${n}="${v}"`,
+      (n, v) => `"${n}": '${v}'`,
+      (n, v) => `process.env.${n} || "${v}"`,
+      (_n, v) => `f("${v}")`,
+      (_n, v) => `{ "${v}": 1 }`,
+      (_n, v) => `# ${v}`,
+      () => 'import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY',
+    ];
+    const separators = ['', ' ', ', ', '; ', ' ? ', ' : ', ' // '];
+    const files: Record<string, string> = { ...SUPABASE_CLIENT };
+    for (const file of [
+      '.env',
+      'src/a.ts',
+      'server/b.ts',
+      'deploy.sh',
+      'config.yml',
+      'README.md',
+    ]) {
+      const lines = Array.from({ length: 150 }, () =>
+        Array.from(
+          { length: pick([1, 2, 3, 4]) },
+          () => pick(shapes)(pick(names), pick(values)) + pick(separators),
+        ).join(''),
+      );
+      files[file] = lines.join('\n');
+    }
+    const out = await outputs(files);
+    const found = JSON.parse(out.json!) as { findings: { ruleId: string }[] };
+    expect(new Set(found.findings.map((f) => f.ruleId)).size).toBe(5);
+    for (const format of FORMATS) expect([format, leaked(out[format]!)]).toEqual([format, []]);
+  });
+
+  it('takes a short time on a minified line with thousands of keys', async () => {
+    const keys = Array.from({ length: 4000 }, (_, i) => `"sk-ant-api03-${'aB3'.repeat(20)}${i}"`);
+    const start = performance.now();
+    await outputs({ 'src/a.js': keys.join(',') });
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
+
+  it('takes a short time on a long base64 blob', async () => {
+    const start = performance.now();
+    await outputs({ 'src/a.js': `const k = "${KEY}"; const map = "${'eyJ'.repeat(300_000)}";` });
+    expect(performance.now() - start).toBeLessThan(5000);
+  });
+
+  it('keeps a file path that contains the value of a secret', async () => {
+    const out = await outputs({ 'acme-shop1/.env': 'JWT_SECRET=acme-shop1' });
+    expect(JSON.parse(out.json!).findings[0].file).toBe('acme-shop1/.env');
   });
 });

@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import type { CoverageNote, Finding, Rule, Severity } from './types.js';
 import { SEVERITIES } from './types.js';
+import { createRedactor } from './redact.js';
 import { walk, type WalkResult } from './walker.js';
 import { rules as defaultRules } from './rules/index.js';
 
@@ -23,6 +24,9 @@ export async function scan(path: string, rules: Rule[] = defaultRules): Promise<
   const root = resolve(path);
   const { files, ignoredEnvFiles, skipped } = await walk(root);
 
+  const redact = createRedactor(rules);
+  const linesOf = new Map([...files, ...ignoredEnvFiles].map((f) => [f.path, f.lines]));
+
   const findings: ScanFinding[] = [];
   const coverage: CoverageNote[] = [];
   for (const rule of rules) {
@@ -38,9 +42,9 @@ export async function scan(path: string, rules: Rule[] = defaultRules): Promise<
         f.severity && severityRank(f.severity) > severityRank(rule.severity)
           ? f.severity
           : rule.severity;
-      findings.push({ ...f, severity });
+      findings.push(redact.finding({ ...f, severity }, linesOf.get(f.file)?.[f.line - 1]));
     }
-    coverage.push(...(result.coverage ?? []));
+    coverage.push(...(result.coverage ?? []).map(redact.coverage));
   }
 
   findings.sort(

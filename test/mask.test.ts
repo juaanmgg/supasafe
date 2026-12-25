@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { excerpt, maskSecret } from '../src/mask.js';
+import { excerpt, looksLikeName, maskSecret } from '../src/mask.js';
+import { realisticValue } from './helpers/realistic.js';
 
 const ANTHROPIC = 'sk-ant-api03-FAKE-TEST-0000000000000000000000000000000000000a1b2';
 
@@ -30,7 +31,7 @@ function show(line: string, value = ANTHROPIC): string {
 describe('excerpt', () => {
   it('keeps the name the value is assigned to', () => {
     const lines: [string, string][] = [
-      [`  const k = "${ANTHROPIC}";`, 'const k = "sk-ant-****…a1b2";'],
+      [`  const apiKey = "${ANTHROPIC}";`, 'const apiKey = "sk-ant-****…a1b2";'],
       [`API_KEY=${ANTHROPIC}`, 'API_KEY=sk-ant-****…a1b2'],
       [`{ "api_key": "${ANTHROPIC}" }`, '{ "api_key": "sk-ant-****…a1b2" }'],
       [`x(process.env.KEY || '${ANTHROPIC}')`, "… process.env.KEY || 'sk-ant-****…a1b2')"],
@@ -40,8 +41,8 @@ describe('excerpt', () => {
   });
 
   it('hides everything else on the line, the same secret repeated included', () => {
-    expect(show(`const k = "${ANTHROPIC}"; // ${ANTHROPIC}`)).toBe(
-      'const k = "sk-ant-****…a1b2"; …',
+    expect(show(`const key = "${ANTHROPIC}"; // ${ANTHROPIC}`)).toBe(
+      'const key = "sk-ant-****…a1b2"; …',
     );
     expect(show(`login("admin", "hunter2", "${ANTHROPIC}", "hunter3")`)).toBe(
       '… "sk-ant-****…a1b2", "…',
@@ -60,4 +61,27 @@ describe('excerpt', () => {
   it('shortens very long excerpts', () => {
     expect(excerpt('x'.repeat(500), 0, 500, 'x'.repeat(500)).length).toBeLessThanOrEqual(120);
   });
+});
+
+describe('looksLikeName', () => {
+  it.each([
+    'JWT_SECRET',
+    'JWT_SECRET_2024_01',
+    'x-api-key',
+    'X-Api-Key',
+    'accessTokenSecret',
+    'apiKey2',
+    'spring.jwt.secret',
+  ])('accepts %s', (name) => expect(looksLikeName(name)).toBe(true));
+  it.each([
+    realisticValue(24),
+    `${realisticValue(24)}JWT_SECRET`,
+    `jwt_secret_${realisticValue(20)}`,
+    'x'.repeat(41),
+    'Sunflower42GardenJWT_SECRET',
+    'Sunflower42GardenapiKey',
+    'sunflowerX-Api-Key',
+  ])('rejects a random value, alone or glued to a name (%#)', (word) =>
+    expect(looksLikeName(word)).toBe(false),
+  );
 });
