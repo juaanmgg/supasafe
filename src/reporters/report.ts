@@ -1,6 +1,7 @@
 import type { ScanResult, ScanFinding } from '../scanner.js';
+import { messages } from '../i18n/index.js';
 import { computeScore, summarize } from '../score.js';
-import type { CoverageNote, Lang, Rule, Severity } from '../types.js';
+import type { CoverageNote, Lang, Rule, ScanNotice, Severity } from '../types.js';
 import { SEVERITIES } from '../types.js';
 
 /** Every finding of one rule, with its texts and a single fix prompt for all locations. */
@@ -18,7 +19,9 @@ export interface Issue {
 export interface Report {
   root: string;
   filesScanned: number;
-  skipped: number;
+  skipped: ScanResult['skipped'];
+  /** What was not looked at, whatever the rules. */
+  notices: (ScanNotice & { message: string })[];
   score: number;
   summary: Record<Severity, number>;
   coverage: {
@@ -31,6 +34,15 @@ export interface Report {
   }[];
   /** One entry per rule with findings, most severe first. */
   issues: Issue[];
+}
+
+const MAX_NAMES = 5;
+
+export function noticeText({ key, files }: ScanNotice, lang: Lang): string {
+  const m = messages(lang);
+  const rest = files.length - MAX_NAMES;
+  const names = files.slice(0, MAX_NAMES).join(', ') + (rest > 0 ? ` ${m.andMore(rest)}` : '');
+  return m.notices[key](names);
 }
 
 export function buildReport(result: ScanResult, lang: Lang): Report {
@@ -60,7 +72,8 @@ export function buildReport(result: ScanResult, lang: Lang): Report {
   return {
     root: result.root,
     filesScanned: result.filesScanned,
-    skipped: result.skipped.length,
+    skipped: result.skipped,
+    notices: result.notices.map((n) => ({ ...n, message: noticeText(n, lang) })),
     score: computeScore(result.findings),
     summary: summarize(result.findings),
     coverage: result.coverage.map((c) => {

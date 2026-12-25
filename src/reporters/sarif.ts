@@ -94,15 +94,29 @@ export function renderSarif(report: Report, lang: Lang): string {
         invocations: [
           {
             executionSuccessful: true,
-            // What the rules could not verify (e.g. RLS without SQL migrations).
-            toolExecutionNotifications: report.coverage.map((c) => ({
-              level: 'warning',
-              message: {
-                text: c.message,
-                ...(c.check && { markdown: `${c.message}\n\n${fenced(c.check, 'sql')}` }),
-              },
-              associatedRule: { id: c.ruleId },
-            })),
+            // What was not looked at, and what the rules could not verify (e.g. RLS without SQL
+            // migrations).
+            toolExecutionNotifications: [
+              ...report.notices.map((n) => ({
+                level: 'warning',
+                message: { text: n.message },
+                ...(n.files.length > 0 && {
+                  locations: n.files.map((f) => ({
+                    physicalLocation: {
+                      artifactLocation: { uri: encodeURI(f), uriBaseId: '%SRCROOT%' },
+                    },
+                  })),
+                }),
+              })),
+              ...report.coverage.map((c) => ({
+                level: 'warning',
+                message: {
+                  text: c.message,
+                  ...(c.check && { markdown: `${c.message}\n\n${fenced(c.check, 'sql')}` }),
+                },
+                associatedRule: { id: c.ruleId },
+              })),
+            ],
           },
         ],
         results,
@@ -110,6 +124,7 @@ export function renderSarif(report: Report, lang: Lang): string {
           score: report.score,
           summary: report.summary,
           filesScanned: report.filesScanned,
+          skippedFiles: report.skipped.length,
         },
       },
     ],

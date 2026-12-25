@@ -115,7 +115,8 @@ function reportWith(severities: Severity[]): Report {
   return {
     root: '/project',
     filesScanned: 4,
-    skipped: 0,
+    skipped: [],
+    notices: [],
     score: 40,
     summary: { critical: 1, high: 1, medium: 1, low: 1 },
     coverage: [{ ruleId: 'SUPA-002', key: 'no-sql-migrations', message: 'RLS not verified' }],

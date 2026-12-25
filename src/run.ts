@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { Command, CommanderError, Option } from 'commander';
 import { TOOL_NAME, VERSION } from './meta.js';
 import { scan } from './scanner.js';
+import { messages } from './i18n/index.js';
 import { hasBlockingFindings } from './score.js';
 import { buildReport } from './reporters/report.js';
 import { renderJson } from './reporters/json.js';
@@ -88,6 +89,12 @@ export async function run(args: string[], io: Io = defaultIo): Promise<number> {
   try {
     const result = await scan(options.path);
     const report = buildReport(result, 'en');
+    if (report.filesScanned === 0) {
+      // Not a 100/100: nothing was looked at.
+      const reasons = report.notices.map((n) => `  - ${n.message}\n`).join('');
+      io.stderr(`${TOOL_NAME}: ${messages('en').nothingScanned(options.path)}\n${reasons}`);
+      return EXIT_USAGE;
+    }
     io.stdout(
       options.format === 'json'
         ? renderJson(report)
