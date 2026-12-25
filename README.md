@@ -11,7 +11,7 @@ npx supasafe
 Real output on a small vulnerable Vite + Supabase app (shortened where marked `[…]`):
 
 ```
-supasafe v0.3.0 · 13 files scanned in my-app
+supasafe v0.3.1 · 13 files scanned in my-app
 
   Score 25/100   4 critical · 1 high · 0 medium · 0 low
 
