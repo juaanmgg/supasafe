@@ -451,7 +451,7 @@ describe('SECRET-002 in files that only point to the local machine', () => {
 describe('SECRET-002 never shows the secret', () => {
   it('masks only the value, not the variable name', () => {
     const f = one('src/app.js', "app.use(session({ secret: 'secret' }));");
-    expect(f.evidence).toBe("app.use(session({ secret: '****' }));");
+    expect(f.evidence).toBe("… secret: '****' }));");
     const g = one('src/config.ts', `const jwtSecret = '${LONG_FAKE}';`);
     expect(g.evidence).not.toContain(LONG_FAKE);
     expect(g.evidence).toContain('****…');

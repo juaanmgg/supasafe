@@ -1,4 +1,4 @@
-import { maskLine, maskSecret } from '../../mask.js';
+import { excerpt, maskSecret } from '../../mask.js';
 import type { Finding, Rule, SourceFile } from '../../types.js';
 import { isBrowserFile, PUBLIC_ENV_PREFIX } from '../shared/client-files.js';
 import { at, bullets, detail as d, uniqueBy } from '../shared/prompt.js';
@@ -97,15 +97,16 @@ function check(file: SourceFile, allFiles: SourceFile[]): Finding[] {
     for (const p of PROVIDERS) {
       for (const m of line.matchAll(p.pattern)) {
         const secret = m[0];
+        const start = m.index ?? 0;
         if (PLACEHOLDER.test(secret)) continue;
         const example = test || (doc && looksLikeExample(secret)) || hasAlphabetRun(secret);
         findings.push({
           ruleId: 'SECRET-001',
           file: file.path,
           line: i + 1,
-          column: (m.index ?? 0) + 1,
+          column: start + 1,
           ...(example && { severity: 'medium' as const }),
-          evidence: maskLine(line, [secret]),
+          evidence: excerpt(line, start, start + secret.length, maskSecret(secret)),
           details: {
             provider: p.name,
             masked: maskSecret(secret),

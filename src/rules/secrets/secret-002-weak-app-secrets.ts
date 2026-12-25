@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { maskLine, maskSecret } from '../../mask.js';
+import { excerpt, maskSecret } from '../../mask.js';
 import type { Finding, Rule, Severity, SourceFile } from '../../types.js';
 import { isNodeScript } from '../shared/client-files.js';
 import { isLocalHost } from '../shared/local-hosts.js';
@@ -186,7 +186,7 @@ interface Match {
   value: string;
   kind: 'signing' | 'password';
   column: number;
-  /** Index of the value in the line, so only that occurrence is masked. */
+  /** Index of the value in the line. */
   valueIndex: number;
   /** The value is a default used when an environment variable is missing. */
   fallback: boolean;
@@ -225,12 +225,6 @@ function matchesOnLine(line: string, unquoted: boolean): Match[] {
   // The same value can be matched by two patterns (e.g. ASSIGN and ENV_FALLBACK).
   const seen = new Set<string>();
   return out.filter((x) => (seen.has(x.value) ? false : (seen.add(x.value), true)));
-}
-
-/** Masks only the matched occurrence of the value (not other words that happen to be equal). */
-function maskValueAt(line: string, value: string, i: number): string {
-  if (line.slice(i, i + value.length) !== value) return maskLine(line, [value]);
-  return maskLine(line.slice(0, i) + maskSecret(value) + line.slice(i + value.length), []);
 }
 
 const COMMENT = /^\s*(?:\/\/|#(?!!)|\*|\/\*|--|;|<!--)/;
@@ -407,7 +401,7 @@ function check(file: SourceFile, allFiles: SourceFile[]): Finding[] {
         line: i + 1,
         column: m.column,
         severity,
-        evidence: maskValueAt(line, m.value, m.valueIndex),
+        evidence: excerpt(line, m.valueIndex, m.valueIndex + m.value.length, maskSecret(m.value)),
         details: {
           name: m.name,
           kind: m.kind,

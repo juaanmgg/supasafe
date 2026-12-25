@@ -1,4 +1,4 @@
-import { maskLine } from '../../mask.js';
+import { excerpt } from '../../mask.js';
 import type { Finding, Lang, Rule, SourceFile } from '../../types.js';
 import { gitDetail, withEnvGitNote } from '../shared/env-files.js';
 import { at, bullets, detail as d } from '../shared/prompt.js';
@@ -70,17 +70,18 @@ function check(file: SourceFile): Finding[] {
   const localCert = LOCAL_CERT_KEY.test(file.path);
   file.lines.forEach((line, i) => {
     for (const m of line.matchAll(BEGIN)) {
-      const end = (m.index ?? 0) + m[0].length;
+      const start = m.index ?? 0;
+      const end = start + m[0].length;
       if (bodyLength(file.lines, i, end) < MIN_BODY) continue;
       const rest = line.slice(end).trim();
       findings.push({
         ruleId: ID,
         file: file.path,
         line: i + 1,
-        column: (m.index ?? 0) + 1,
+        column: start + 1,
         ...(localCert ? { severity: 'low' as const } : example && { severity: 'medium' as const }),
         // Only the marker: no part of the key body is ever shown.
-        evidence: maskLine(line.slice(0, end) + (rest ? '****…' : ''), []),
+        evidence: excerpt(line, start, line.length, m[0] + (rest ? '****…' : '')),
         details: {
           type: typeOf(m[1] ?? ''),
           ...(localCert && { localCert: 'true' }),

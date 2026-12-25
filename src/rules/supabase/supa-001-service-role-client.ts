@@ -1,4 +1,4 @@
-import { maskLine, maskSecret } from '../../mask.js';
+import { excerpt, maskSecret } from '../../mask.js';
 import type { Finding, Rule, SourceFile } from '../../types.js';
 import { isBrowserFile, isNodeScript, PUBLIC_ENV_PREFIX } from '../shared/client-files.js';
 import { at, bullets, detail as d } from '../shared/prompt.js';
@@ -130,7 +130,7 @@ function check(file: SourceFile, place: Place): Finding[] {
         ...(keyPlace === 'local-env'
           ? { severity: 'low' as const }
           : example && { severity: 'medium' as const }),
-        evidence: maskLine(line, [key]),
+        evidence: excerpt(line, index, index + key.length, maskSecret(key)),
         details: {
           kind: 'hardcoded',
           masked: maskSecret(key),
@@ -148,7 +148,7 @@ function check(file: SourceFile, place: Place): Finding[] {
       findings.push({
         ...base,
         column: index + 1,
-        evidence: maskLine(line, []),
+        evidence: excerpt(line, index, index + name.length, name),
         details: { kind: 'env', envVar: name, runsIn: 'browser' },
       });
     }
