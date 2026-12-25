@@ -6,6 +6,18 @@ All notable changes to supasafe are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Every text of a finding (excerpt, details, file name and fix prompt) is now masked in a single
+  place, with the secrets that any rule recognizes in that line. 0.3.1 did not cover
+  every case.
+- The excerpt shows the name a value is assigned to only when it looks like the name of a credential.
+
+### Fixed
+
+- **SECRET-003** reads the whole password when it contains an `@` that is not percent-encoded.
+  Before, part of it was taken for the host, which could be shown and lower the severity.
+
 ## [0.3.1] - 2026-12-25
 
 ### Security

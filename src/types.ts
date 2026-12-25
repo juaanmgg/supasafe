@@ -84,6 +84,11 @@ export interface Rule {
   category: Category;
   appliesTo: (file: SourceFile) => boolean;
   check: (ctx: RuleContext) => RuleResult;
+  /**
+   * Every secret this rule recognizes in a text, whether or not it would report it. Used to mask
+   * them in the findings of all the rules (`src/redact.ts`), so it should rather find too many.
+   */
+  secretsIn?: (text: string) => string[];
   text: Record<Lang, RuleText>;
   coverageText?: Record<Lang, Record<string, string | ((note: CoverageNote) => string)>>;
   /**

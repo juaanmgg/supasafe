@@ -23,6 +23,69 @@ const ID = 'SECRET-003';
 const DB_URL =
   /\b(postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?):\/\/([^\s:/@'"`<>]+):([^\s/@'"`]+)@([^\s:/?#'"`,;)\\]+)/gi;
 
+/** Longer lines are minified bundles. */
+const MAX_LINE = 2000;
+
+/** What can follow an "@" that ends the password: a host, and then a port, a path or the end. */
+const HOST = /^([a-z0-9.-]+)(?::\d+)?(?=[/?#,;)}\\'"`<\s]|$)/;
+/**
+ * Where a URL surely ends, or its query starts: an "@" after this belongs to something else (an
+ * email, the next URL).
+ */
+const URL_END = /["'`<>\s,;=&|)\\{}]|:\/\//;
+/** The usual names of a database container: a host for sure, although they have no dot or port. */
+const CONTAINER = /^(?:localhost|db|database|postgres(?:ql)?|pg|mysql|mariadb|mongo(?:db)?)$/i;
+/** Where the next URL on the same line starts. */
+const NEXT_URL = /[,;|"'`][a-z][a-z0-9+]*:\/\//i;
+
+interface DbUrl {
+  scheme: string;
+  user: string;
+  pw: string;
+  /** The password to show. When it is not clear where it ends, only its surest part is used. */
+  masked: string;
+  host: string;
+  /** False when the "host" could be a piece of the password, so it must not be shown. */
+  sureHost: boolean;
+  start: number;
+  end: number;
+}
+
+/**
+ * Database URLs with a password. One that is not percent-encoded can contain "@" followed by any
+ * symbol, so what comes after the first "@" is not always the host. When that does not look like
+ * one (no dot or port, and not a usual container name), the last "@" of the URL with a host after it counts. If
+ * there is any other "@" in the text that follows, the host is kept but not shown.
+ */
+function urlsIn(line: string): DbUrl[] {
+  return [...line.matchAll(DB_URL)].map((m) => {
+    const [all, scheme, user, pw, host] = m as unknown as [string, string, string, string, string];
+    const start = m.index ?? 0;
+    const end = start + all.length;
+    const hostStart = end - host.length;
+    const rest = line.slice(hostStart);
+    const word = rest.split(/\s/, 1)[0]!.split(NEXT_URL, 1)[0]!;
+    const url = { scheme, user, pw, masked: maskSecret(pw), host, start, end };
+
+    const looksLikeHost =
+      HOST.test(rest) &&
+      (/\./.test(host) || CONTAINER.test(host) || /^[a-z0-9-]+:\d+\b/.test(rest));
+    const tail = rest.split(URL_END, 1)[0]!;
+    const at = tail.lastIndexOf('@');
+    const last = HOST.exec(rest.slice(at + 1))?.[1];
+    if (looksLikeHost || at === -1 || !last?.includes('.')) {
+      return { ...url, sureHost: !word.includes('@') };
+    }
+    return {
+      ...url,
+      pw: `${pw}@${tail.slice(0, at)}`,
+      host: last,
+      sureHost: true,
+      end: hostStart + at + 1 + last.length,
+    };
+  });
+}
+
 const LOCKFILE =
   /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lock)$/;
 
@@ -94,35 +157,33 @@ const isHtmlPage = (path: string) =>
 type Place = 'browser' | 'public-env' | 'server';
 
 /** The URL with its password masked. The user is hidden too: it can repeat the password. */
-const maskUrl = (scheme: string, pw: string, host: string) =>
-  `${scheme}://…:${maskSecret(pw)}@${host}`;
+const maskUrl = (scheme: string, masked: string, host: string) => `${scheme}://…:${masked}@${host}`;
 
 function check(file: SourceFile, place: Place): Finding[] {
   const findings: Finding[] = [];
   const test = isTest(file.path);
   const doc = isDoc(file.path);
   file.lines.forEach((line, i) => {
-    if (line.length > 2000) return; // minified bundles
+    if (line.length > MAX_LINE) return;
     const linePlace: Place =
       place !== 'browser' && PUBLIC_ASSIGNMENT.test(line) ? 'public-env' : place;
-    for (const m of line.matchAll(DB_URL)) {
-      const [, scheme, user, pw, host] = m as unknown as [string, string, string, string, string];
+    for (const { scheme, user, pw, masked, host, sureHost, start, end } of urlsIn(line)) {
       if (isPlaceholderPassword(pw) || isPlaceholderHost(host)) continue;
       const local = isLocalHost(host);
+      const shownHost = sureHost ? host : '…';
       // Docs only drop to medium when the URL looks like an example.
       const example = test || (doc && !isRealSupabaseProject(host, user) && looksLikeExample(pw));
-      const start = m.index ?? 0;
       findings.push({
         ruleId: ID,
         file: file.path,
         line: i + 1,
         column: start + 1,
         ...(local ? { severity: 'low' as const } : example && { severity: 'medium' as const }),
-        evidence: excerpt(line, start, start + m[0].length, maskUrl(scheme, pw, host)),
+        evidence: excerpt(line, start, end, maskUrl(scheme, masked, shownHost)),
         details: {
           scheme: scheme.toLowerCase(),
-          host,
-          masked: maskSecret(pw),
+          host: shownHost,
+          masked,
           runsIn: linePlace,
           ...(local && { local: 'true' }),
           ...(/\.supabase\.(?:co|com)$/i.test(host) && { supabase: 'true' }),
@@ -253,6 +314,7 @@ export const secret003: Rule = {
   severity: 'critical', // tests and docs: medium; localhost and local containers: low
   category: 'secrets',
   appliesTo: (file) => !LOCKFILE.test(file.path),
+  secretsIn: (text) => (text.length > MAX_LINE ? [] : urlsIn(text).map((u) => u.pw)),
   check: ({ files, allFiles, ignoredEnvFiles = [] }) => ({
     findings: [
       ...checkFiles(files, allFiles),

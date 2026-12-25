@@ -26,6 +26,8 @@ A local, open source CLI (`npx supasafe`) that detects the security flaws typica
   - The rule's `severity` is the **maximum**; each `Finding.severity` can be lower, never higher.
   - `appliesTo(file)` filters; `check(ctx)` returns `{ findings, coverage? }`. `CoverageNote` is for warning about what couldn't be verified (e.g. tables in `types.ts` without a migration).
   - `text.en`: `title`, `explain`, `fix(findings)` and `fixPrompt(findings)`, which covers every location of the rule.
+- `src/redact.ts`: the single point where every finding is masked before any reporter sees it, with the
+  secrets that any rule recognizes in that line. A rule that detects a secret implements `secretsIn`.
 - `src/rules/<category>/<id>-<name>.ts`: one rule per file, registered in `src/rules/index.ts`.
 - `src/rules/shared/`: shared utilities (test or doc files, client code, local hosts, `.env`, prompt building). Reuse them before writing new heuristics.
 - `src/rules/supabase/sql.ts` and `rls-loops.ts`: parsing of migration SQL for SUPA-002.

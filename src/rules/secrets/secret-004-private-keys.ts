@@ -61,8 +61,12 @@ function bodyLength(lines: string[], lineIndex: number, after: number): number {
   return length;
 }
 
+const KNOWN_TYPE = /^(?:RSA|EC|DSA|OPENSSH|ENCRYPTED|PGP|SSH2 ENCRYPTED|ED25519|X25519)$/;
 /** RSA, EC, OPENSSH, ENCRYPTED, PGP... or PKCS#8 for a plain "PRIVATE KEY". */
-const typeOf = (prefix: string) => prefix.trim() || 'PKCS#8';
+const typeOf = (prefix: string) => {
+  const type = prefix.trim();
+  return type === '' ? 'PKCS#8' : KNOWN_TYPE.test(type) ? type : 'other';
+};
 
 function check(file: SourceFile): Finding[] {
   const findings: Finding[] = [];
@@ -74,6 +78,8 @@ function check(file: SourceFile): Finding[] {
       const end = start + m[0].length;
       if (bodyLength(file.lines, i, end) < MIN_BODY) continue;
       const rest = line.slice(end).trim();
+      const type = typeOf(m[1] ?? '');
+      const marker = type === 'other' ? '-----BEGIN … PRIVATE KEY-----' : m[0];
       findings.push({
         ruleId: ID,
         file: file.path,
@@ -81,9 +87,9 @@ function check(file: SourceFile): Finding[] {
         column: start + 1,
         ...(localCert ? { severity: 'low' as const } : example && { severity: 'medium' as const }),
         // Only the marker: no part of the key body is ever shown.
-        evidence: excerpt(line, start, line.length, m[0] + (rest ? '****…' : '')),
+        evidence: excerpt(line, start, line.length, marker + (rest ? '****…' : '')),
         details: {
-          type: typeOf(m[1] ?? ''),
+          type,
           ...(localCert && { localCert: 'true' }),
           ...gitDetail(file),
         },
