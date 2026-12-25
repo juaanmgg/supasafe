@@ -6,6 +6,8 @@ All notable changes to supasafe are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-25
+
 ### Security
 
 - When a line contained more than one secret, the excerpt shown for a finding masked only the secret
@@ -121,6 +123,7 @@ Never published (developed as `vibescan`).
 - Pretty and JSON reports in English and Spanish (`--lang es`), a 0–100 score, a ready-to-paste
   fix prompt per rule, secrets always masked, and exit code 1 on critical or high findings.
 
-[Unreleased]: https://github.com/juaanmgg/supasafe/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/juaanmgg/supasafe/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/juaanmgg/supasafe/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/juaanmgg/supasafe/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/juaanmgg/supasafe/releases/tag/v0.2.0
