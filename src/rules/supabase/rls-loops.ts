@@ -255,6 +255,12 @@ function allTablesEvents(b: string, base: number): LoopRlsEvent[] {
 
 function eventsInBody(b: string, base: number): LoopRlsEvent[] {
   const events: LoopRlsEvent[] = allTablesEvents(b, base);
+  // Outside a loop, with the name written in the call: format('alter table %I ...', 'todos').
+  events.push(
+    ...loopEvents(b, 0, b.length, base, (arg) =>
+      /^'\w+'$/.test(arg) ? [unquote(arg)] : undefined,
+    ),
+  );
   for (const m of b.matchAll(FOREACH)) {
     const list = /^array\b/i.test(m[2]!) ? arrayLiteral(m[2]!) : declaredArray(b, m[2]!);
     const start = m.index + m[0].length;
@@ -294,7 +300,7 @@ function eventsInBody(b: string, base: number): LoopRlsEvent[] {
  * runs; a function body only runs when called.
  */
 export const isDoBlock = (text: string, start: number) =>
-  /\bdo(?:\s+language\s+\w+)?\s*$/i.test(text.slice(Math.max(0, start - 40), start));
+  /\bdo(?:\s+language\s+(?:\w+|'[^']*'))?\s*$/i.test(text.slice(Math.max(0, start - 40), start));
 
 /**
  * RLS events of the loops inside the DO blocks of a prepared SQL text (whose dollar-quoted bodies

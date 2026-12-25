@@ -411,6 +411,18 @@ describe('SUPA-002 when it finds no code that uses Supabase from the website', (
     expect(note({ 'drizzle/0000_init.sql': NO_RLS })).toBeUndefined();
   });
 
+  it('counts the Drizzle migrations of the Supabase database', () => {
+    const files = { 'app/api/t/route.ts': SDK, [M1]: NO_RLS };
+    const rls = 'alter table "todos" enable row level security;';
+    expect(runRule(supa002, { ...files, 'drizzle/0000.sql': rls })).toEqual({ findings: [] });
+    const drizzle = 'create table todos (id int, u uuid default auth.uid());';
+    expect(runRule(supa002, { 'drizzle/0000.sql': drizzle })).toEqual(NOT_CHECKED);
+  });
+
+  it('names the tables of loose SQL files too', () => {
+    expect(runRule(supa002, { 'supabase/setup.sql': NO_RLS })).toEqual(NOT_CHECKED);
+  });
+
   it('says which tables and gives the SQL to check them', () => {
     const text = supa002.coverageText!.en['no-browser-client'];
     const message = typeof text === 'function' ? text(NOT_CHECKED.coverage[0]!) : text;
@@ -433,6 +445,29 @@ describe('SUPA-002 tables created inside a DO block', () => {
     expect(
       tablesWithoutRls({ [M1]: `${block(body)}\nalter table todos enable row level security;` }),
     ).toEqual([]);
+  });
+
+  it.each([
+    ['a create in a string that is run', "execute 'create table public.todos (id int)';"],
+    [
+      'RLS only in a comment',
+      'create table todos (id int); -- TODO: alter table todos enable row level security;\n',
+    ],
+  ])('reports them: %s', (_name, body) => {
+    expect(tablesWithoutRls({ [M1]: block(body) })).toEqual([`public.todos ${M1}:1`]);
+  });
+
+  it('understands a quoted language', () => {
+    const sql = "do language 'plpgsql' $$ begin create table todos (id int); end $$;";
+    expect(tablesWithoutRls({ [M1]: sql })).toEqual([`public.todos ${M1}:1`]);
+  });
+
+  it.each([
+    "execute format('alter table %I enable row level security', 'todos');",
+    "execute format('alter table %I.%I enable row level security', 'public', 'todos');",
+    "execute 'alter table todos enable row level security';",
+  ])('counts RLS turned on for one table: %s', (rls) => {
+    expect(tablesWithoutRls({ [M1]: block(`create table todos (id int); ${rls}`) })).toEqual([]);
   });
 
   it('keeps the RLS that an earlier migration turned on', () => {

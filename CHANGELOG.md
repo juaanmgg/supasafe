@@ -9,7 +9,7 @@ All notable changes to supasafe are documented here. The format follows
 ### Changed
 
 - **SUPA-002** no longer stays quiet when your migrations create tables without RLS and it finds no
-  code of your website that uses Supabase (a mobile app, another repository, plain requests). It
+  browser code that uses Supabase (a mobile app, another repository, plain requests). It
   names the tables as not verified, with the SQL query to check them. It is a warning: the score and
   the exit code do not change.
 

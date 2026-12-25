@@ -3,7 +3,7 @@ import { usesSupabaseInBrowser } from '../shared/client-files.js';
 import { at, bullets } from '../shared/prompt.js';
 import { rlsCheckSql } from './rls-check-sql.js';
 import { hasRlsEventTrigger } from './rls-event-trigger.js';
-import { isDoBlock, rlsInDoLoops } from './rls-loops.js';
+import { blankComments, isDoBlock, rlsInDoLoops } from './rls-loops.js';
 import { IDENT, QUALIFIED, inRanges, lineAt, parseQualified, prepareSql } from './sql.js';
 
 const ID = 'SUPA-002';
@@ -88,7 +88,12 @@ function keyOf(raw: string): { key: string; schema: string; table: string } {
 }
 
 function eventsOf(file: SourceFile): Event[] {
-  const { text, dollarRanges, quotedRanges } = prepareSql(file.content);
+  const { text: raw, dollarRanges, quotedRanges } = prepareSql(file.content);
+  // The bodies between $$ are kept as written: without their comments, which run nothing.
+  let text = '';
+  for (const [start, end] of dollarRanges)
+    text += raw.slice(text.length, start) + blankComments(raw.slice(start, end));
+  text += raw.slice(text.length);
   const events: Event[] = [];
   // "create table" written inside a quoted name, e.g. create policy "Users can create table rows".
   const quoted = (m: RegExpMatchArray) => inRanges(m.index!, quotedRanges);
@@ -112,22 +117,29 @@ function eventsOf(file: SourceFile): Event[] {
   for (const [start, end] of dollarRanges) {
     if (!isDoBlock(text, start)) continue;
     const from = text.indexOf('$', start + 1) + 1;
-    const body = prepareSql(text.slice(from, end));
-    for (const m of body.text.matchAll(CREATE)) {
-      if (m[1] || inRanges(m.index, [...body.dollarRanges, ...body.quotedRanges])) continue;
-      const { key } = keyOf(m[3]!);
-      const index = from + m.index;
-      const line = lineAt(text, index);
-      events.push({
-        kind: 'create',
-        key,
-        name: key,
-        ifNotExists: true,
-        file: file.path,
-        line,
-        index,
-      });
-    }
+    const created = (sql: string, indexOf: (i: number) => number) => {
+      const body = prepareSql(sql);
+      for (const m of body.text.matchAll(CREATE)) {
+        if (m[1] || inRanges(m.index, [...body.dollarRanges, ...body.quotedRanges])) continue;
+        const { key } = keyOf(m[3]!);
+        const index = from + indexOf(m.index);
+        const line = lineAt(text, index);
+        events.push({
+          kind: 'create',
+          key,
+          name: key,
+          ifNotExists: true,
+          file: file.path,
+          line,
+          index,
+        });
+      }
+    };
+    const body = text.slice(from, end);
+    created(body, (i) => i);
+    // execute 'create table ...'
+    for (const m of body.matchAll(/\bexecute\s+'((?:[^']|'')*)'/gi))
+      created(m[1]!.replace(/''/g, "'"), () => m.index);
   }
   for (const m of text.matchAll(ALTER_RLS)) {
     if (quoted(m)) continue;
@@ -438,9 +450,9 @@ export const supa002: Rule = {
     // But a mobile app, another repository or plain requests can also use the public key, so tables
     // of a Supabase project without RLS are named as not verified.
     if (!usesSupabaseInBrowser(allFiles)) {
-      const state = replay(migrations, of('loose'));
+      const state = replay(migrations, of('loose'), drizzleOnSupabase(of('drizzle'), allFiles));
       const tables = findingsOf(state, rlsInDumps(of('dump')), autoRls)
-        .filter((f) => f.severity === undefined)
+        .filter((f) => f.details?.autoRls !== 'true')
         .map(table)
         .sort();
       if (tables.length === 0) return { findings: [] };
@@ -516,8 +528,8 @@ export const supa002: Rule = {
         `(they are in src/integrations/supabase/types.ts), check them in the Supabase dashboard: ` +
         `${note.details?.tables ?? ''}`,
       'no-browser-client': (note) =>
-        `your migrations create tables without Row Level Security, but I found no code of your ` +
-        `website that uses Supabase, so I cannot tell whether anyone can reach them. If an app or ` +
+        `your migrations create tables without Row Level Security, but I found no browser ` +
+        `code that uses Supabase, so I cannot tell whether anyone can reach them. If an app or ` +
         `another project uses the public (anon) key of this database, they are probably open to ` +
         `everyone: ${note.details?.tables ?? ''}`,
     },
