@@ -457,6 +457,24 @@ describe('SUPA-002 tables created inside a DO block', () => {
     expect(tablesWithoutRls({ [M1]: block(body) })).toEqual([`public.todos ${M1}:1`]);
   });
 
+  it.each([
+    [
+      'a name that is only known when it runs',
+      "execute 'create table if not exists events_' || m || ' (id int)'; execute 'create table public.' || quote_ident(m);",
+    ],
+    [
+      'RLS turned on with format in the same condition',
+      "if x then create table todos (id int); execute format('alter table %I enable row level security', 'todos'); end if;",
+    ],
+  ])('does not report %s', (_name, body) => {
+    expect(tablesWithoutRls({ [M1]: block(body) })).toEqual([]);
+  });
+
+  it('knows a DO block with a long comment before its body', () => {
+    const sql = `${NO_RLS}\ndo /* ${'x'.repeat(200)} */ $$ begin drop table todos; end $$;`;
+    expect(tablesWithoutRls({ [M1]: sql })).toEqual([]);
+  });
+
   it('does not count a drop inside a function, which may never be called', () => {
     const f = 'create function f() returns void as $$ begin drop table if exists todos; end $$;';
     expect(tablesWithoutRls({ [M1]: `${NO_RLS}\n${f}` })).toEqual([`public.todos ${M1}:1`]);

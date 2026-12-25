@@ -140,8 +140,8 @@ function eventsOf(file: SourceFile): Event[] {
     };
     const body = text.slice(from, end);
     created(body, (i) => i);
-    // execute 'create table ...'
-    for (const m of body.matchAll(/\bexecute\s+'((?:[^']|'')*)'/gi))
+    // execute 'create table ...', whole: 'create table t_' || x has a name that is not known.
+    for (const m of body.matchAll(/\bexecute\s+'((?:[^']|'')*)'(?=\s*(?:;|into\b|using\b))/gi))
       created(m[1]!.replace(/''/g, "'"), () => m.index);
   }
   for (const m of text.matchAll(ALTER_RLS)) {

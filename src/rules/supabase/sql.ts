@@ -13,11 +13,8 @@ export interface PreparedSql {
 
 const blank = (s: string) => s.replace(/[^\n]/g, ' ');
 
-/**
- * Index after the block comment that starts at `i`. In Postgres they can be nested; one that never
- * closes that way (a path such as "functions/*.ts" in it) ends at the first mark.
- */
-function endOfComment(sql: string, i: number): number {
+/** Index after the block comment that starts at `i`, with the comments nested in it (Postgres). */
+function endOfNestedComment(sql: string, i: number): number | undefined {
   const mark = /\/\*|\*\//g;
   mark.lastIndex = i;
   let depth = 0;
@@ -25,14 +22,14 @@ function endOfComment(sql: string, i: number): number {
     depth += m[0] === '/*' ? 1 : -1;
     if (depth === 0) return mark.lastIndex;
   }
-  const end = sql.indexOf('*/', i + 2);
-  return end === -1 ? sql.length : end + 2;
+  return undefined;
 }
 
 export function prepareSql(sql: string): PreparedSql {
   let out = '';
   const dollarRanges: [number, number][] = [];
   const quotedRanges: [number, number][] = [];
+  let nested = true;
   let i = 0;
   while (i < sql.length) {
     const rest = sql.slice(i);
@@ -42,7 +39,14 @@ export function prepareSql(sql: string): PreparedSql {
       out += blank(sql.slice(i, stop));
       i = stop;
     } else if (rest.startsWith('/*')) {
-      const stop = endOfComment(sql, i);
+      let stop = nested ? endOfNestedComment(sql, i) : undefined;
+      if (stop === undefined) {
+        // A path such as "functions/*.ts" in a comment opens one that never closes: from here on,
+        // a comment ends at the first mark.
+        nested = false;
+        const end = sql.indexOf('*/', i + 2);
+        stop = end === -1 ? sql.length : end + 2;
+      }
       out += blank(sql.slice(i, stop));
       i = stop;
     } else if (sql[i] === "'") {
