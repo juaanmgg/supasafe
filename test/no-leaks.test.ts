@@ -46,6 +46,7 @@ const LINES: Record<string, (code: string) => string> = {
   after: (c) => `const c = [${c}, "${UNKNOWN}", '${WORD}', "${DB_URL}", "${KEY}"];`,
   ternary: (c) => `const c = prod ? "${WORD}" : ${c};`,
   'object key': (c) => `const c = { "${UNKNOWN}": ${c} };`,
+  'unquoted key': (c) => `const c = { ${UNKNOWN}: ${c} };`,
   comment: (c) => `const c = ${c}; // old: ${WORD} ${UNKNOWN}`,
 };
 const SQL_LINES: Record<string, (code: string) => string> = {
@@ -118,6 +119,12 @@ describe('no output contains a full secret', () => {
       'server/a.ts': `f("postgres://${UNKNOWN}:${DB_PASSWORD}@db.acme-prod.com/app");\n`,
     });
     expect(out.json).toContain('SECRET-003');
+    for (const format of FORMATS) expect([format, leaked(out[format]!)]).toEqual([format, []]);
+  });
+
+  it('SECRET-001, when the key is the password of a user:password pair', async () => {
+    const out = await outputs({ 'deploy.sh': `curl -u ${UNKNOWN}:${KEY} https://acme.com\n` });
+    expect(out.json).toContain('SECRET-001');
     for (const format of FORMATS) expect([format, leaked(out[format]!)]).toEqual([format, []]);
   });
 

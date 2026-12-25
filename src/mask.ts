@@ -23,13 +23,14 @@ const HIDDEN = '…';
 
 /**
  * The name a value is assigned to, right before it: `const apiKey = "`, `API_KEY=`,
- * `process.env.API_KEY || '`, `${API_KEY:-`. Names over 40 characters could be a value.
+ * `process.env.API_KEY || '`, `${API_KEY:-`. A word with digits or over 40 characters could be
+ * another secret, and so could the user in `user:token`, so those are not taken for names.
  */
 const ASSIGNED_TO =
-  /(?:^|[\s,;({])((?:(?:export|const|let|var|ENV|ARG)\s+){0,2}(?:(?:process|import\.meta)\.env\.)?[A-Za-z_$][\w$-]{0,39}\s*(?::-|[:=]|\|\||\?\?)\s*['"`]?)$/;
+  /(?:^|[\s,;({])((?:(?:export|const|let|var|ENV|ARG)\s+){0,2}(?:(?:process|import\.meta)\.env\.)?[A-Za-z_$][A-Za-z_$-]{0,39}\s*(?:(?::-|=|\|\||\?\?)\s*['"`]?|:\s+['"`]?|:['"`]))$/;
 /**
  * The same for a quoted name (`"api_key": "`), which must open an object or an entry: in
- * `prod ? "abc" : "` the quoted text is another value, not a name. No digits, for the same reason.
+ * `prod ? "abc" : "` the quoted text is another value, not a name.
  */
 const QUOTED_NAME = /(?:^|[{,])\s*((['"])[A-Za-z_][A-Za-z_-]{0,39}\2\s*[:=]\s*['"`]?)$/;
 /** With no name: an opening quote, or the object an environment variable is read from. */

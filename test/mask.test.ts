@@ -51,6 +51,8 @@ describe('excerpt', () => {
   it('does not take another value for a name', () => {
     expect(show(`prod ? "hunter" : "${ANTHROPIC}"`)).toBe('… "sk-ant-****…a1b2"');
     expect(show(`{ "hunter2": "${ANTHROPIC}" }`)).toBe('… "sk-ant-****…a1b2" }');
+    expect(show(`curl -u hunter:${ANTHROPIC} x`)).toBe('… sk-ant-****…a1b2 …');
+    expect(show(`{ tok9f8a7b: "${ANTHROPIC}" }`)).toBe('… "sk-ant-****…a1b2" }');
     // Far from the start of the line, the text is cut: what is left of a word is not a name.
     expect(show(`${'x'.repeat(200)}: "${ANTHROPIC}"`)).toBe('… "sk-ant-****…a1b2"');
   });
