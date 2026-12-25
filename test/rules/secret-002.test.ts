@@ -5,6 +5,7 @@ import {
   secret002,
 } from '../../src/rules/secrets/secret-002-weak-app-secrets.js';
 import { scan } from '../../src/scanner.js';
+import { realisticValue } from '../helpers/realistic.js';
 import { runRule, source } from '../helpers/source.js';
 
 // Clearly fake long value (40 chars) for the "hardcoded" case.
@@ -667,5 +668,62 @@ describe('SECRET-002 servers in the root folder', () => {
     ['a test that starts a server', 'e2e/api.test.ts', `${SWAGGER}\n${VERIFY}\napp.listen(3000);`],
   ])('%s is still low', (_, path, code) => {
     expect(one(path, code).severity).toBe('low');
+  });
+});
+
+describe('SECRET-002 messages about a password', () => {
+  it.each([
+    'Password must be at least 8 characters',
+    'The admin password is required',
+    "Passwords don't match, enter it again",
+    'La contraseña debe tener al menos 8 caracteres',
+    'A senha deve ter no mínimo 8 caracteres',
+  ])('is not a password: %s', (text) => {
+    expect(findings({ 'src/form.ts': `const errors = { adminPassword: "${text}" };` })).toEqual([]);
+  });
+
+  it.each([
+    ['a phrase', "const adminPassword = 'correct horse battery staple';"],
+    ['a value to be changed', "const adminPassword = 'you must change this';"],
+    ['two words', "const adminPassword = 'must enter';"],
+    ['part of a word', "const adminPassword = 'mustard centers rule';"],
+    ['a default', "const p = process.env.ADMIN_PASSWORD || 'password must be set';"],
+    ['a signing secret', "const jwtSecret = 'this secret must be long';"],
+  ])('still reports %s', (_name, code) => {
+    expect(findings({ 'src/app.ts': code })).toHaveLength(1);
+  });
+});
+
+describe('SECRET-002 in CI files', () => {
+  const severity = (path: string, value: string) =>
+    findings({ [path]: `env:\n  NEXTAUTH_SECRET: ${value}` }).map((f) => f.severity);
+
+  it.each([
+    '.github/workflows/ci.yml',
+    'apps/web/.github/workflows/test.yaml',
+    '.gitlab-ci.yml',
+    '.circleci/config.yml',
+    'azure-pipelines.yml',
+    'bitbucket-pipelines.yml',
+  ])('a well-known value is medium: %s', (path) => {
+    expect(severity(path, 'test')).toEqual(['medium']);
+    expect(severity(path, 'my-super-secret')).toEqual(['medium']);
+  });
+
+  it('any other value keeps its severity', () => {
+    expect(severity('.github/workflows/ci.yml', realisticValue(40))).toEqual(['high']);
+    expect(severity('.github/workflows/ci.yml', 'kx82hq')).toEqual(['high']);
+  });
+
+  it('the same value anywhere else is still critical', () => {
+    for (const path of ['config/app.yml', '.github/app.yml', 'k8s/deploy.yml']) {
+      expect(severity(path, 'test')).toEqual(['critical']);
+    }
+  });
+
+  it('explains when it does matter', () => {
+    const fs = findings({ '.github/workflows/ci.yml': 'env:\n  JWT_SECRET: test' });
+    const explain = secret002.text.en.explain as (f: typeof fs) => string;
+    expect(explain(fs)).toContain('.github/workflows/ci.yml: in a file for automatic tests');
   });
 });

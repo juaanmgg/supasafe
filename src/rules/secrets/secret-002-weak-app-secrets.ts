@@ -112,6 +112,29 @@ function isNotALiteral(value: string, name: string): boolean {
   return false;
 }
 
+/** Words of a validation message or a form label, in the languages most seen in these apps. */
+const MESSAGE_WORD = new RegExp(
+  String.raw`(?<!\p{L})(?:must|should|required|invalid|incorrect|wrong|cannot|can't|characters?|at least|minimum|` +
+    String.raw`too (?:short|long|weak)|(?:do(?:es)?|did) ?n[o']t match|enter|` +
+    String.raw`deben?|obligatori[ao]|inválid[ao]|incorrect[ao]|caracteres|al menos|introduce|ingresa|` +
+    String.raw`devem?|obrigatóri[ao]|pelo menos|no mínimo|digite|` +
+    String.raw`doit|obligatoire|caractères|muss|mindestens|zeichen)(?!\p{L})`,
+  'iu',
+);
+
+/**
+ * adminPassword: 'Password must be at least 8 characters'. "must change this password" is not one:
+ * people do leave such a value as the password.
+ */
+function isMessage(value: string): boolean {
+  const words = value.trim().split(/\s+/);
+  return (
+    words.length >= 3 &&
+    MESSAGE_WORD.test(value) &&
+    !/chang|replac|cambi|reempla|troca|mud[ae]|substitu/i.test(value)
+  );
+}
+
 // ------------------------------------------------------------------ which files
 
 const CODE = /\.(?:[cm]?[jt]sx?|py|rb|php|go|java|kt|cs|rs|ex|exs|scala|groovy)$/;
@@ -202,6 +225,7 @@ function matchesOnLine(line: string, unquoted: boolean): Match[] {
     kind = secretKind(name),
   ) => {
     if (!kind || isNotALiteral(value, name)) return;
+    if (kind === 'password' && !fallback && isMessage(value)) return;
     // Every pattern ends with the value (plus a closing quote or brace), so search from the end.
     const valueIndex = m.index! + m[0].lastIndexOf(value);
     out.push({ name, value, kind, column: m.index! + 1, valueIndex, fallback });
@@ -255,6 +279,15 @@ export function isLocalComposeFile(path: string): boolean {
   const name = path.split('/').pop() ?? '';
   return /^(?:docker-)?compose[^/]*\.ya?ml$/i.test(name) && !/prod/i.test(name);
 }
+
+/**
+ * Continuous integration files: GitHub Actions, GitLab, CircleCI, Azure, Bitbucket. The build and
+ * the tests need some value for each variable, and a known one is what people write.
+ */
+export const isCiFile = (path: string): boolean =>
+  /(?:^|\/)(?:\.github\/workflows\/[^/]+|\.circleci\/config|\.gitlab-ci|azure-pipelines|bitbucket-pipelines)\.ya?ml$/i.test(
+    path,
+  );
 
 // ------------------------------------------------------------------ local-only files
 
@@ -357,7 +390,7 @@ function hasRealEmailNear(lines: string[], i: number): boolean {
 /**
  * weak (a public, well-known value) → critical; short or hardcoded → high. Tests and docs → medium:
  * probably an example, but a real secret there is exposed all the same. Obvious test values in
- * test files → low. Files that only point to the developer's machine: .env → medium, e2e tests and
+ * test files → low. A well-known value in a CI file → medium. Files that only point to the developer's machine: .env → medium, e2e tests and
  * maintenance scripts → low.
  */
 function severityOf(
@@ -369,6 +402,7 @@ function severityOf(
   if (isTest(path) && looksLikeTestValue(value)) return 'low';
   if (local === 'script') return 'low';
   if (local === 'env' || isTestOrDoc(path)) return 'medium';
+  if (s === 'weak' && isCiFile(path)) return 'medium';
   if (s === 'weak' && !isLocalComposeFile(path)) return 'critical';
   return 'high';
 }
@@ -456,6 +490,19 @@ const composeFiles = (fs: Finding[]) => [
   ...new Set(fs.filter((f) => isLocalComposeFile(f.file)).map((f) => f.file)),
 ];
 
+const CI_NOTE =
+  'in a file for automatic tests and builds, a value like this is usually only a filler. If this ' +
+  'file also publishes your app with it, anyone can forge sessions.';
+
+function withCiNote(explain: string, fs: Finding[]): string {
+  const files = [
+    ...new Set(
+      fs.filter((f) => isCiFile(f.file) && d(f, 'strength') === 'weak').map((f) => f.file),
+    ),
+  ];
+  return files.length === 0 ? explain : `${explain}\n${files.join(', ')}: ${CI_NOTE}`;
+}
+
 const LOCAL_NOTE =
   'They only point to your own machine (localhost), so the risk is low as long as this secret is never used in production.';
 
@@ -514,7 +561,7 @@ function fixPromptEn(fs: Finding[]): string {
 
 export const secret002: Rule = {
   id: ID,
-  severity: 'critical', // weak; short/hardcoded and local compose files high; tests, docs and local .env medium; local scripts low
+  severity: 'critical', // weak; short/hardcoded and local compose files high; weak in CI files, tests, docs and local .env medium; local scripts low
   category: 'secrets',
   appliesTo,
   // Not the weak ones: they are public, and words such as "secret" are all over the report.
@@ -535,7 +582,7 @@ export const secret002: Rule = {
             ? EXPLAIN_EN
             : `${EXPLAIN_EN}\n${compose.join(', ')}: If you only use this file locally, the risk is low; if you deploy with it, anyone can forge sessions.`;
         return withEnvGitNote(
-          withExampleNote(withLocalNote(base, fs), fs, 'en'),
+          withExampleNote(withCiNote(withLocalNote(base, fs), fs), fs, 'en'),
           fs,
           'en',
           'secret',
