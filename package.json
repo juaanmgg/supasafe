@@ -1,6 +1,6 @@
 {
   "name": "supasafe",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Local, offline security scanner for apps built with AI tools (Lovable, Bolt, Cursor, Claude, v0): finds exposed keys, Supabase service_role leaks and tables without RLS, and gives you a prompt to fix each one.",
   "keywords": [
     "security",

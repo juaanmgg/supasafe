@@ -50,7 +50,7 @@ please upgrade before reporting.
 - It only reads the folder you point it at. To tell versioned `.env` files from local ones it runs
   `git ls-files` on your machine, which only reads the local git index.
 - It never runs code from the project it scans: it does not install, build or execute anything.
-- Secrets are always masked in every output.
+- Secrets are masked in every output. If you see one that is not, please report it as above.
 
 If a future version adds an online feature (for example checking dependencies against OSV.dev),
 it will be **off by default**, only run with an explicit flag such as `--online`, and only send

@@ -6,11 +6,15 @@ All notable changes to supasafe are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-25
+
 ### Security
 
 - Every text of a finding (excerpt, details, file name and fix prompt) is now masked in a single
-  place, with the secrets that any rule recognizes in that line. 0.3.1 did not cover
-  every case.
+  place, using the secrets that every rule recognizes in that line. This closes more cases in which
+  a report could show a secret. If you shared or uploaded a report made with 0.3.1 or earlier, check
+  it for secrets and rotate any you find. Masking is a safety net: always look at a report before
+  you share it.
 - The excerpt shows the name a value is assigned to only when it looks like the name of a credential.
 
 ### Fixed
@@ -135,7 +139,8 @@ Never published (developed as `vibescan`).
 - Pretty and JSON reports in English and Spanish (`--lang es`), a 0–100 score, a ready-to-paste
   fix prompt per rule, secrets always masked, and exit code 1 on critical or high findings.
 
-[Unreleased]: https://github.com/juaanmgg/supasafe/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/juaanmgg/supasafe/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/juaanmgg/supasafe/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/juaanmgg/supasafe/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/juaanmgg/supasafe/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/juaanmgg/supasafe/releases/tag/v0.2.0
