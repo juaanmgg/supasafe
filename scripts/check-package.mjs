@@ -43,8 +43,8 @@ const npm = (args, cwd) =>
   execFileSync(process.execPath, [npmCli, ...args], { cwd, encoding: 'utf8' });
 
 /**
- * Ends the program with an error when it connects to anything or starts another program than git,
- * which could do it for it.
+ * Ends the program with an error when it connects to anything or starts another program, which
+ * could do it for it. Only "git ls-files" is allowed: it just reads the local index.
  */
 const guard = join(temp, 'guard.mjs');
 writeFileSync(
@@ -68,7 +68,8 @@ for (const from of [dns, dns.promises, dns.Resolver.prototype, dns.promises.Reso
 }
 const { spawn } = childProcess.ChildProcess.prototype;
 childProcess.ChildProcess.prototype.spawn = function (options) {
-  if (!/^git(?:\\.exe)?$/.test(basename(options.file))) stop('program ' + options.file)();
+  const git = /^git(?:\\.exe)?$/.test(basename(options.file)) && options.args.includes('ls-files');
+  if (!git) stop('program ' + options.args.join(' '))();
   return spawn.call(this, options);
 };
 for (const name of ['spawnSync', 'execSync', 'execFileSync']) {
@@ -81,9 +82,19 @@ syncBuiltinESMExports();
 /** Where supasafe runs: empty folders that must stay empty, and no CI variable to behave for. */
 const home = join(temp, 'home');
 const cwd = join(temp, 'cwd');
+const tmp = join(temp, 'tmp');
 mkdirSync(home);
 mkdirSync(cwd);
-const env = { HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home };
+mkdirSync(tmp);
+const env = {
+  HOME: home,
+  USERPROFILE: home,
+  APPDATA: home,
+  LOCALAPPDATA: home,
+  TMPDIR: tmp,
+  TEMP: tmp,
+  TMP: tmp,
+};
 for (const name of ['PATH', 'Path', 'SystemRoot']) {
   if (process.env[name]) env[name] = process.env[name];
 }
@@ -148,10 +159,11 @@ for (const [name, code] of [
 }
 
 // Something written there by a test would hide that supasafe writes it too.
-const strange = execFileSync('git', ['status', '--porcelain', '--ignored', 'test/fixtures'], {
+const status = spawnSync('git', ['status', '--porcelain', '--ignored', 'test/fixtures'], {
   cwd: REPO,
   encoding: 'utf8',
 });
+const strange = status.status === 0 ? status.stdout : 'it needs git and a clone of the repository';
 check('the example projects are as in git', strange === '', strange);
 
 const KEY_LIKE = /sk-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_.-]{20,}/g;
@@ -186,7 +198,7 @@ for (const [name, exit] of [
 const missing = node([cli, join(temp, 'does-not-exist')]);
 check('a folder that does not exist: exit code 2', missing.status === 2, `exit ${missing.status}`);
 
-const written = [...readdirSync(home), ...readdirSync(cwd)];
+const written = [...readdirSync(home), ...readdirSync(cwd), ...readdirSync(tmp)];
 check('supasafe leaves no files behind', written.length === 0, written.join(', '));
 
 for (const dir of readdirSync(temp)) {

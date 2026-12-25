@@ -29,7 +29,7 @@ It packs or downloads supasafe, installs it in a temporary folder and checks the
 in the package, that nothing runs when it is installed, the exit codes, the three formats on the two
 example projects and that no example secret is shown in full. It also checks that supasafe does not
 modify the project or leave files behind, opens no connections and starts no program other than
-`git`. What `git` does is not checked.
+`git ls-files`. A file in `test/fixtures/` that is not in git, such as `.DS_Store`, makes it fail.
 
 ## 3. Use it for what changed
 

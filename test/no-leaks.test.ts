@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { rules } from '../src/rules/index.js';
 import { FORMATS, run } from '../src/run.js';
 import { realisticValue } from './helpers/realistic.js';
@@ -90,14 +90,27 @@ async function outputs(files: Record<string, string>): Promise<Record<string, st
   const p = makeProject(files);
   cleanup = p.cleanup;
   const out: Record<string, string> = {};
-  for (const format of FORMATS) {
-    let text = '';
-    await run([p.root, '--format', format], {
-      stdout: (t) => (text += t),
-      stderr: (t) => (text += t),
-      width: 10_000,
-    });
-    out[format] = text;
+  let text = '';
+  const write = (t: unknown) => {
+    text += String(t);
+    return true;
+  };
+  // Also what is printed without going through the reporters, such as a forgotten console.log.
+  const direct = [
+    ...(['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
+      vi.spyOn(console, m).mockImplementation((...args) => void args.forEach(write)),
+    ),
+    vi.spyOn(process.stdout, 'write').mockImplementation(write),
+    vi.spyOn(process.stderr, 'write').mockImplementation(write),
+  ];
+  try {
+    for (const format of FORMATS) {
+      text = '';
+      await run([p.root, '--format', format], { stdout: write, stderr: write, width: 10_000 });
+      out[format] = text;
+    }
+  } finally {
+    for (const spy of direct) spy.mockRestore();
   }
   return out;
 }
