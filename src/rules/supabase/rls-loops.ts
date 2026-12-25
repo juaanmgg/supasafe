@@ -290,14 +290,20 @@ function eventsInBody(b: string, base: number): LoopRlsEvent[] {
 }
 
 /**
+ * Whether the dollar-quoted body at `start` is an anonymous DO block, which runs when the migration
+ * runs; a function body only runs when called.
+ */
+export const isDoBlock = (text: string, start: number) =>
+  /\bdo(?:\s+language\s+\w+)?\s*$/i.test(text.slice(Math.max(0, start - 40), start));
+
+/**
  * RLS events of the loops inside the DO blocks of a prepared SQL text (whose dollar-quoted bodies
  * are kept as written).
  */
 export function rlsInDoLoops(text: string, dollarRanges: [number, number][]): LoopRlsEvent[] {
   const events: LoopRlsEvent[] = [];
   for (const [s, e] of dollarRanges) {
-    // Only anonymous DO blocks run when the migration runs; a function body runs when called.
-    if (!/\bdo(?:\s+language\s+\w+)?\s*$/i.test(text.slice(Math.max(0, s - 40), s))) continue;
+    if (!isDoBlock(text, s)) continue;
     events.push(...eventsInBody(blankComments(text.slice(s, e)), s));
   }
   return events;

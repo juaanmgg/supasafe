@@ -6,6 +6,20 @@ All notable changes to supasafe are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **SUPA-002** no longer stays quiet when your migrations create tables without RLS and it finds no
+  code of your website that uses Supabase (a mobile app, another repository, plain requests). It
+  names the tables as not verified, with the SQL query to check them. It is a warning: the score and
+  the exit code do not change.
+
+### Fixed
+
+- **SUPA-002** also recognizes the older `@supabase/auth-helpers-*` packages, and tables created
+  inside a `do $$ ... $$` block. An escape string (`E'Don\'t'`) or a nested comment no longer hides
+  the tables that come after it.
+- A client in the root folder imported with an alias (`'@/supabase'`) counts as code of the website.
+
 ## [0.3.2] - 2026-12-25
 
 ### Security

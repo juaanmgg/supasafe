@@ -16,6 +16,14 @@ const BROWSER_CLIENT = {
   'src/lib/supabase.ts': "import { createClient } from '@supabase/supabase-js';",
 };
 
+const NO_RLS = 'create table todos (id int);';
+const SDK = "import { createClient } from '@supabase/supabase-js';";
+/** What the rule answers when it cannot tell whether anyone reaches the tables. */
+const NOT_CHECKED = {
+  findings: [],
+  coverage: [{ ruleId: 'SUPA-002', key: 'no-browser-client', details: { tables: 'public.todos' } }],
+};
+
 const tablesWithoutRls = (
   files: Record<string, string>,
   client: Record<string, string> = BROWSER_CLIENT,
@@ -285,8 +293,6 @@ describe('SUPA-002 loose SQL files in supabase/ and schema dumps', () => {
 });
 
 describe('SUPA-002 only applies when Supabase is used from browser code', () => {
-  const NO_RLS = 'create table todos (id int);';
-
   it.each([
     ['supabase-js import', { 'src/db.ts': "import { createClient } from '@supabase/supabase-js'" }],
     [
@@ -304,6 +310,20 @@ describe('SUPA-002 only applies when Supabase is used from browser code', () => 
       {
         'index.html':
           '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>',
+      },
+    ],
+    [
+      'client from the older auth-helpers',
+      {
+        'app/page.tsx':
+          "import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';",
+      },
+    ],
+    [
+      'client in the root folder, imported with an alias',
+      {
+        'supabase.ts': "import { createClient } from '@supabase/supabase-js';",
+        'app/index.tsx': "import { supabase } from '@/supabase';",
       },
     ],
   ])('checks migrations with a %s', (_name, client) => {
@@ -328,7 +348,7 @@ describe('SUPA-002 only applies when Supabase is used from browser code', () => 
     expect(runRule(supa002, files)).toEqual({ findings: [] });
   });
 
-  it('ignores Supabase used only from the server, and does not warn about coverage', () => {
+  it('does not report Supabase used only from the server, but says it was not checked', () => {
     const files = {
       'package.json': '{ "dependencies": { "@supabase/supabase-js": "^2.45.0" } }',
       'supabase/functions/admin/index.ts':
@@ -337,7 +357,7 @@ describe('SUPA-002 only applies when Supabase is used from browser code', () => 
       'app/api/todos/route.ts': "import { createServerClient } from '@supabase/ssr';",
       [M1]: NO_RLS,
     };
-    expect(runRule(supa002, files)).toEqual({ findings: [] });
+    expect(runRule(supa002, files)).toEqual(NOT_CHECKED);
     const withoutMigrations = Object.fromEntries(
       Object.entries(files).filter(([path]) => path !== M1),
     );
@@ -351,7 +371,7 @@ describe('SUPA-002 only applies when Supabase is used from browser code', () => 
         "import { PrismaClient } from '@prisma/client';\nimport { drizzle } from 'drizzle-orm/postgres-js';",
       'supabase/migrations/20240101000000_init.sql': NO_RLS,
     };
-    expect(runRule(supa002, files)).toEqual({ findings: [] });
+    expect(runRule(supa002, files)).toEqual(NOT_CHECKED);
   });
 
   it('ignores a mention of the package that is not an import', () => {
@@ -361,6 +381,87 @@ describe('SUPA-002 only applies when Supabase is used from browser code', () => 
         { 'src/notes.ts': '// TODO: maybe use @supabase/supabase-js later' },
       ),
     ).toEqual([]);
+  });
+});
+
+describe('SUPA-002 when it finds no code that uses Supabase from the website', () => {
+  const note = (files: Record<string, string>) => runRule(supa002, files).coverage?.[0];
+
+  it.each([
+    ['a client in a folder that looks like a server', { 'src/api/client.ts': SDK }],
+    ['plain requests to the REST API', { 'src/a.ts': 'fetch(`${url}/rest/v1/todos`)' }],
+    [
+      'a mobile app',
+      { 'lib/main.dart': "import 'package:supabase_flutter/supabase_flutter.dart';" },
+    ],
+    ['no code at all', {}],
+  ])('names the tables without RLS instead of staying quiet: %s', (_name, files) => {
+    const res = runRule(supa002, { ...files, [M1]: NO_RLS });
+    expect(res).toEqual(NOT_CHECKED);
+  });
+
+  it('stays quiet when every table has RLS or none is public', () => {
+    const rls = 'alter table todos enable row level security;';
+    expect(note({ [M1]: `${NO_RLS}\n${rls}` })).toBeUndefined();
+    expect(note({ [M1]: 'create table private.t (id int);' })).toBeUndefined();
+  });
+
+  it('stays quiet about the migrations of other databases', () => {
+    expect(note({ 'prisma/migrations/1/migration.sql': NO_RLS })).toBeUndefined();
+    expect(note({ 'drizzle/0000_init.sql': NO_RLS })).toBeUndefined();
+  });
+
+  it('says which tables and gives the SQL to check them', () => {
+    const text = supa002.coverageText!.en['no-browser-client'];
+    const message = typeof text === 'function' ? text(NOT_CHECKED.coverage[0]!) : text;
+    expect(message).toContain('public.todos');
+    expect(supa002.coverageCheck?.en['no-browser-client']).toBe(rlsCheckSql('en'));
+  });
+});
+
+describe('SUPA-002 tables created inside a DO block', () => {
+  const block = (body: string) => `do $$ begin ${body} end $$;`;
+
+  it.each([
+    [
+      'ignoring a duplicate',
+      'create table public.todos (id int); exception when others then null;',
+    ],
+    ['inside an if', "if to_regclass('todos') is null then create table todos (id int); end if;"],
+  ])('reports them: %s', (_name, body) => {
+    expect(tablesWithoutRls({ [M1]: block(body) })).toEqual([`public.todos ${M1}:1`]);
+    expect(
+      tablesWithoutRls({ [M1]: `${block(body)}\nalter table todos enable row level security;` }),
+    ).toEqual([]);
+  });
+
+  it('keeps the RLS that an earlier migration turned on', () => {
+    const rls = `${NO_RLS}\nalter table todos enable row level security;`;
+    const again = block('create table todos (id int); exception when others then null;');
+    expect(tablesWithoutRls({ [M1]: rls, [M2]: again })).toEqual([]);
+  });
+
+  it.each([
+    [
+      'a function body',
+      'create function f() returns void as $$ begin create table t (id int); end $$ language plpgsql;',
+    ],
+    ['a comment', block('-- create table t (id int);\n null;')],
+    ['a string', block("raise notice 'create table t (id int)';")],
+    ['a temporary table', block('create temp table t (id int);')],
+  ])('ignores %s', (_name, sql) => {
+    expect(tablesWithoutRls({ [M1]: sql })).toEqual([]);
+  });
+});
+
+describe('SUPA-002 SQL that used to hide the tables after it', () => {
+  it.each([
+    ['an escape string', "insert into a values (E'Don\\'t share');"],
+    ['an escape string that ends in a backslash', "insert into a values (e'C:\\\\');"],
+    ['a normal string that ends in a backslash', "insert into a values ('C:\\');"],
+    ['a nested comment', "/* out /* in */ it's */"],
+  ])('%s', (_name, sql) => {
+    expect(tablesWithoutRls({ [M1]: `${sql}\n${NO_RLS}` })).toEqual([`public.todos ${M1}:2`]);
   });
 });
 
@@ -573,7 +674,7 @@ describe('SUPA-002 tables in src/integrations/supabase/types.ts', () => {
   it('does not warn when Supabase is not used from the browser', () => {
     const res = runRule(supa002, {
       [TYPES]: generatedTypes(['orders']),
-      [M1]: 'create table todos (id int);',
+      [M1]: 'create table todos (id int);\nalter table todos enable row level security;',
     });
     expect(res).toEqual({ findings: [] });
   });
@@ -994,6 +1095,10 @@ describe('SUPA-002 with an event trigger that enables RLS on new tables', () => 
     ['and a table of a loose file', { [M1]: FN() + TRIGGER, 'supabase/setup.sql': TABLE }],
   ])('is low: trigger %s', (_, files) => {
     expect(severities(files)).toEqual(['low']);
+  });
+
+  it('does not name those tables as not verified either', () => {
+    expect(runRule(supa002, { [M1]: FN() + TRIGGER, [M2]: TABLE })).toEqual({ findings: [] });
   });
 
   it.each<[string, Record<string, string>]>([

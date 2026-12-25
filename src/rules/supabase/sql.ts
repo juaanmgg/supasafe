@@ -13,6 +13,18 @@ export interface PreparedSql {
 
 const blank = (s: string) => s.replace(/[^\n]/g, ' ');
 
+/** Index after the block comment that starts at `i`. In Postgres they can be nested. */
+function endOfComment(sql: string, i: number): number {
+  const mark = /\/\*|\*\//g;
+  mark.lastIndex = i;
+  let depth = 0;
+  for (let m = mark.exec(sql); m; m = mark.exec(sql)) {
+    depth += m[0] === '/*' ? 1 : -1;
+    if (depth === 0) return mark.lastIndex;
+  }
+  return sql.length;
+}
+
 export function prepareSql(sql: string): PreparedSql {
   let out = '';
   const dollarRanges: [number, number][] = [];
@@ -26,14 +38,16 @@ export function prepareSql(sql: string): PreparedSql {
       out += blank(sql.slice(i, stop));
       i = stop;
     } else if (rest.startsWith('/*')) {
-      const end = sql.indexOf('*/', i + 2);
-      const stop = end === -1 ? sql.length : end + 2;
+      const stop = endOfComment(sql, i);
       out += blank(sql.slice(i, stop));
       i = stop;
     } else if (sql[i] === "'") {
+      // E'Don\'t': only in an escape string does a backslash escape the quote.
+      const escapes = /(?<![\w$])e$/i.test(sql.slice(Math.max(0, i - 2), i));
       let j = i + 1;
       while (j < sql.length) {
-        if (sql[j] === "'" && sql[j + 1] === "'") j += 2;
+        if (escapes && sql[j] === '\\') j += 2;
+        else if (sql[j] === "'" && sql[j + 1] === "'") j += 2;
         else if (sql[j] === "'") break;
         else j++;
       }
