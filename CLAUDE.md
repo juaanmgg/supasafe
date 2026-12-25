@@ -18,7 +18,8 @@ A local, open source CLI (`npx supasafe`) that detects the security flaws typica
 - `npm test` (vitest) · `npm run typecheck` · `npm run lint` (eslint + prettier --check) · `npm run format`
 - `npm run build`: compiles to `dist/` (the binary is `dist/cli.js`).
 - `npm run corpus -- <corpusDir> <outDir> --seed N [--per-rule] [--baseline <summary.json>]`: builds and scans a corpus (see below).
-- Before every commit: `npm test`, `npm run typecheck` and `npm run lint` green.
+- `npm run verify`: tests, types, lint, build and `npm audit` of the runtime dependencies. CI runs this same command. Green before every commit.
+- `npm run check-package [-- <version>]`: installs the package in an empty folder and uses it (`verify-supasafe` skill).
 
 ## Architecture
 - `src/cli.ts` (flags, commander) → `src/run.ts` → `src/scanner.ts` (runs the rules) using `src/walker.ts` (fast-glob + `.gitignore`, knows whether git tracks each file).
@@ -64,8 +65,8 @@ Use the `prepare-release` skill. Claude gets the version ready in a PR; `npm pub
 - If something is a product decision or ambiguous, ask instead of assuming.
 - Code, comments, commits and CHANGELOG in English; talk to me in Spanish.
 - **Branches and PRs:** never commit directly to `main`. Each task goes on its own branch (`type/short-description`, e.g. `fix/supa-002-do-loops`; Claude cloud sessions use `claude/…`) and reaches `main` through a PR that fills in `.github/pull_request_template.md`. One PR per task. Juan does the merge.
-- **Definition of done:** a task is done when CI is green (test, typecheck, lint and build), `CHANGELOG.md` has its entry if detection or output changes, the PR is open with the summary in Spanish and, if you learned something or Juan corrected you, it is written down in this file, in a skill or in `docs/decisions.md`.
-- **Where everything else is:** skills in `.claude/skills/` (`new-rule`, `measure-corpus`, `prepare-release`); past decisions and their reasons, in `docs/decisions.md` (add a line when something new is decided; don't reopen what's already there without a new reason).
+- **Definition of done:** a task is done when CI is green (`npm run verify` and `npm run check-package`), `CHANGELOG.md` has its entry if detection or output changes, the PR is open with the summary in Spanish and, if you learned something or Juan corrected you, it is written down in this file, in a skill or in `docs/decisions.md`.
+- **Where everything else is:** skills in `.claude/skills/` (`new-rule`, `verify-supasafe`, `measure-corpus`, `prepare-release`); past decisions and their reasons, in `docs/decisions.md` (add a line when something new is decided; don't reopen what's already there without a new reason).
 
 ## Roadmap (none of this is done)
 - GitHub Action and pre-commit hook (excluding `test/fixtures/`, which are vulnerable on purpose).

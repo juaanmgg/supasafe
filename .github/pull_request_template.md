@@ -4,7 +4,7 @@
 
 ## How it was tested
 
-- [ ] `npm test`, `npm run typecheck` and `npm run lint` green
+- [ ] `npm run verify` green
 - [ ] New tests with positive **and** negative cases (if it touches a rule)
 
 ## Detection impact

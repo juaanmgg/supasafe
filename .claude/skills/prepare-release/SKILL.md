@@ -33,7 +33,8 @@ creates GitHub tags or releases unless Juan asks.
 
 ```bash
 npm ci
-npm run lint && npm test && npm run typecheck && npm run build
+npm run verify
+npm run check-package   # installs the package in an empty folder and uses it
 npm pack --dry-run      # check that only dist/, README.md, LICENSE, SECURITY.md and package.json go in
 node dist/cli.js --version
 node dist/cli.js test/fixtures/vulnerable-vite-supabase   # must exit with a non-zero code
@@ -54,5 +55,5 @@ npm publish            # prepublishOnly runs lint, tests and build
 git tag vx.y.z && git push origin vx.y.z
 ```
 
-Then check `npx supasafe@x.y.z --version`. Write down in `docs/decisions.md` any release decision
+Then check the published version with `npm run check-package -- x.y.z`. Write down in `docs/decisions.md` any release decision
 (e.g. what was left out).
