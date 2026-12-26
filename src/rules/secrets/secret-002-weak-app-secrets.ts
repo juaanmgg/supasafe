@@ -112,28 +112,30 @@ function isNotALiteral(value: string, name: string): boolean {
   return false;
 }
 
-/** Words of a validation message or a form label, in the languages most seen in these apps. */
-const MESSAGE_WORD = new RegExp(
-  String.raw`(?<!\p{L})(?:must|required|invalid|incorrect|wrong|cannot|can't|characters?|at least|minimum|` +
-    String.raw`too (?:short|long|weak)|(?:do(?:es)?|did) ?n[o']t match|(?:please )?enter (?:your|the|a|an)|` +
-    String.raw`deben?|obligatori[ao]|inválid[ao]|incorrect[ao]|caracteres|al menos|introduce|ingresa|` +
-    String.raw`devem?|obrigatóri[ao]|pelo menos|no mínimo|digite|` +
-    String.raw`doit|obligatoire|caractères|muss|mindestens|zeichen)(?!\p{L})`,
+/** "Password must...", "The admin password is required", "Las contraseñas no coinciden"... */
+const ABOUT_PASSWORD = new RegExp(
+  String.raw`^(?:(?:the|your|la|las|a|as|sua|su|tu|le|das)\s+)?(?:(?:new|admin|administrator)\s+)?` +
+    String.raw`(?:passwords?|contraseñas?|senhas?|mot de passe|passwort)\s+(?:(?:de|do|del)\s+(?:admin|administrador)\s+)?` +
+    String.raw`(?:must|cannot|can't|don't match|do not match|is (?:required|invalid|incorrect|wrong|too|not)|` +
+    String.raw`debe|es (?:obligatoria|incorrecta|demasiado)|no coinciden|deve|é (?:obrigatória|inválida)|não coincidem|doit|muss)(?!\p{L})`,
   'iu',
 );
+/** "Enter your password", "Please enter a password", "At least 8 characters" */
+const REQUEST =
+  /^(?:please )?enter (?:your|the|an?) |^(?:at least|al menos|pelo menos|minimum) \d+ /i;
 
 /**
- * adminPassword: 'Password must be at least 8 characters'. "must change this password" is not one:
- * people do leave such a value as the password.
+ * adminPassword: 'Password must be at least 8 characters'. A sentence is not enough, because people
+ * do use them ("this must be a strong password"), and nor is one that gives the password.
  */
 function isMessage(value: string): boolean {
-  const words = value.trim().split(/\s+/);
+  const text = value.trim();
   return (
-    words.length >= 3 &&
-    MESSAGE_WORD.test(value) &&
-    // "Admin must use Welcome2024!": one of its words can be a password.
-    !words.some((w) => /\d/.test(w) && /\p{L}/u.test(w)) &&
-    !/chang|replac|cambi|reempla|troca|mud[ae]|substitu/i.test(value)
+    (ABOUT_PASSWORD.test(text) || REQUEST.test(text)) &&
+    // "Password must be: Sunshine", "Admin123", "123456"
+    !/:|\d{4}/.test(text) &&
+    !text.split(/\s+/).some((w) => /\d/.test(w) && /\p{L}/u.test(w)) &&
+    !/chang|cambi|troca|mud[ae]/i.test(text)
   );
 }
 
@@ -165,7 +167,7 @@ function appliesTo(file: SourceFile): boolean {
 }
 
 /** Files that can have texts for people. In a .env or a Dockerfile, a sentence is the password. */
-const MESSAGES = /\.(?:[cm]?[jt]sx?|vue|svelte|py|rb|php|json)$/;
+const MESSAGES = /\.(?:[cm]?[jt]sx?|vue|svelte|py|rb|php)$/;
 
 /** Files where values can be unquoted (KEY=value, key: value). */
 const isUnquotedConfig = (p: string) =>
@@ -531,7 +533,13 @@ const EXPLAIN_EN =
 const numbered = (steps: string[]) => steps.map((st, i) => `${i + 1}. ${st}`).join('\n');
 const varList = (fs: Finding[]) => (names(fs).length ? ` (${names(fs).join(', ')})` : '');
 
-function fixPromptEn(fs: Finding[]): string {
+const CI_STEP =
+  'If the value is only a filler for the tests, leave it and tell me so. If the file also ' +
+  'publishes the app, read the value from the secrets of that service.';
+
+/** What to do with the secrets of the app itself, which are not a filler for the tests. */
+function appSteps(fs: Finding[]): string[] {
+  if (fs.length === 0) return [];
   const fallbacks = fs.filter(isFallback);
   const steps = [
     'Remove the literal values and read each secret from an environment variable' +
@@ -554,18 +562,22 @@ function fixPromptEn(fs: Finding[]): string {
     'If the app is already published, remind me to set a NEW random value in production ' +
       '(rotate it), because the old one must be considered public. Explain that this logs everyone out.',
   );
-  const ci = ciFillers(fs);
-  if (ci.length > 0) {
-    steps.push(
-      `These are in files for automatic tests and builds:\n${bullets(ci.map(at))}\n` +
-        'If the value is only a filler for the tests, leave it and tell me so. If the file also ' +
-        'publishes the app, read the value from the secrets of that service.',
-    );
-  }
   if (hasPassword(fs)) {
     steps.push(
       'Remove any default admin password: create the admin user from an environment variable or a ' +
         'one-time setup step, and never ship a known password.',
+    );
+  }
+  return steps;
+}
+
+function fixPromptEn(fs: Finding[]): string {
+  const ci = ciFillers(fs);
+  const steps = appSteps(fs.filter((f) => !ci.includes(f)));
+  if (ci.length > 0) {
+    steps.push(
+      `${steps.length > 0 ? 'Except in' : 'These are'} files for automatic tests and builds:\n` +
+        `${bullets(ci.map(at))}\n${CI_STEP}`,
     );
   }
   return (
