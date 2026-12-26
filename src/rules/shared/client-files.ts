@@ -41,10 +41,12 @@ const LOADER = /\.(?:html?|[cm]?[jt]sx?|vue|svelte|astro)$/;
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** True when another file loads `path` by name: <script src="main.js">, import './main'... */
+/** True when another file loads `path` by name: <script src="main.js">, import './main', '@/main'... */
 function isLoadedByAnotherFile(path: string, allFiles: SourceFile[]): boolean {
   const stem = escape(path.replace(SCRIPT_EXT, ''));
-  const ref = new RegExp(String.raw`(?:['"\`/]${stem}\.[cm]?[jt]sx?|\.\/${stem})(?=['"\`?#])`);
+  const ref = new RegExp(
+    String.raw`(?:['"\`/]${stem}\.[cm]?[jt]sx?|(?:\.|['"\`][@~])\/${stem})(?=['"\`?#])`,
+  );
   return allFiles.some((f) => f.path !== path && LOADER.test(f.path) && ref.test(f.content));
 }
 
@@ -80,10 +82,10 @@ export const PUBLIC_ENV_PREFIX = String.raw`\b(?:VITE|NEXT_PUBLIC|REACT_APP|EXPO
 
 /**
  * Imports of the Supabase browser SDKs: `from '@supabase/supabase-js'`, `require("@supabase/ssr")`,
- * `import('@supabase/supabase-js')`, also with npm:/jsr: specifiers, versions or CDN URLs.
+ * `import('@supabase/supabase-js')` and the older auth-helpers packages, also with npm:/jsr: specifiers, versions or CDN URLs.
  */
 const SUPABASE_SDK_IMPORT =
-  /(?:\bfrom\s*|\brequire\s*\(\s*|\bimport\s*\(\s*|\bimport\s+)['"`](?:npm:|jsr:|https?:\/\/[^'"`]*?\/)?@supabase\/(?:supabase-js|ssr)(?:@[^'"`/]*)?(?:\/[^'"`]*)?['"`]/;
+  /(?:\bfrom\s*|\brequire\s*\(\s*|\bimport\s*\(\s*|\bimport\s+)['"`](?:npm:|jsr:|https?:\/\/[^'"`]*?\/)?@supabase\/(?:supabase-js|ssr|auth-helpers-[a-z]+)(?:@[^'"`/]*)?(?:\/[^'"`]*)?['"`]/;
 /** <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"> in a plain HTML page. */
 const SUPABASE_SDK_SCRIPT = /<script[^>]+src=['"][^'"]*@supabase\/supabase-js/i;
 

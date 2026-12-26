@@ -13,10 +13,23 @@ export interface PreparedSql {
 
 const blank = (s: string) => s.replace(/[^\n]/g, ' ');
 
+/** Index after the block comment that starts at `i`, with the comments nested in it (Postgres). */
+function endOfNestedComment(sql: string, i: number): number | undefined {
+  const mark = /\/\*|\*\//g;
+  mark.lastIndex = i;
+  let depth = 0;
+  for (let m = mark.exec(sql); m; m = mark.exec(sql)) {
+    depth += m[0] === '/*' ? 1 : -1;
+    if (depth === 0) return mark.lastIndex;
+  }
+  return undefined;
+}
+
 export function prepareSql(sql: string): PreparedSql {
   let out = '';
   const dollarRanges: [number, number][] = [];
   const quotedRanges: [number, number][] = [];
+  let nested = true;
   let i = 0;
   while (i < sql.length) {
     const rest = sql.slice(i);
@@ -26,14 +39,23 @@ export function prepareSql(sql: string): PreparedSql {
       out += blank(sql.slice(i, stop));
       i = stop;
     } else if (rest.startsWith('/*')) {
-      const end = sql.indexOf('*/', i + 2);
-      const stop = end === -1 ? sql.length : end + 2;
+      let stop = nested ? endOfNestedComment(sql, i) : undefined;
+      if (stop === undefined) {
+        // A path such as "functions/*.ts" in a comment opens one that never closes: from here on,
+        // a comment ends at the first mark.
+        nested = false;
+        const end = sql.indexOf('*/', i + 2);
+        stop = end === -1 ? sql.length : end + 2;
+      }
       out += blank(sql.slice(i, stop));
       i = stop;
     } else if (sql[i] === "'") {
+      // E'Don\'t': only in an escape string does a backslash escape the quote.
+      const escapes = /(?<![\w$])e$/i.test(sql.slice(Math.max(0, i - 2), i));
       let j = i + 1;
       while (j < sql.length) {
-        if (sql[j] === "'" && sql[j + 1] === "'") j += 2;
+        if (escapes && sql[j] === '\\') j += 2;
+        else if (sql[j] === "'" && sql[j + 1] === "'") j += 2;
         else if (sql[j] === "'") break;
         else j++;
       }
@@ -62,10 +84,18 @@ export function prepareSql(sql: string): PreparedSql {
   return { text: out, dollarRanges, quotedRanges };
 }
 
-export function lineAt(text: string, index: number): number {
+/** Line of each index of a text. Fast when the indexes come in order, as in a list of matches. */
+export function lineCounter(text: string): (index: number) => number {
   let line = 1;
-  for (let i = 0; i < index; i++) if (text[i] === '\n') line++;
-  return line;
+  let from = 0;
+  return (index) => {
+    if (index < from) [line, from] = [1, 0];
+    for (let i = text.indexOf('\n', from); i !== -1 && i < index; i = text.indexOf('\n', from)) {
+      line++;
+      from = i + 1;
+    }
+    return line;
+  };
 }
 
 export function inRanges(index: number, ranges: [number, number][]): boolean {

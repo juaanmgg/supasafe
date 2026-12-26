@@ -3,8 +3,8 @@ import { usesSupabaseInBrowser } from '../shared/client-files.js';
 import { at, bullets } from '../shared/prompt.js';
 import { rlsCheckSql } from './rls-check-sql.js';
 import { hasRlsEventTrigger } from './rls-event-trigger.js';
-import { rlsInDoLoops } from './rls-loops.js';
-import { IDENT, QUALIFIED, inRanges, lineAt, parseQualified, prepareSql } from './sql.js';
+import { blankComments, isDoBlock, rlsInDoLoops } from './rls-loops.js';
+import { IDENT, QUALIFIED, inRanges, lineCounter, parseQualified, prepareSql } from './sql.js';
 
 const ID = 'SUPA-002';
 
@@ -88,8 +88,16 @@ function keyOf(raw: string): { key: string; schema: string; table: string } {
 }
 
 function eventsOf(file: SourceFile): Event[] {
-  const { text, dollarRanges, quotedRanges } = prepareSql(file.content);
+  const { text: raw, dollarRanges, quotedRanges } = prepareSql(file.content);
+  // The bodies between $$ are kept as written: without their comments, which run nothing.
+  let text = '';
+  for (const [start, end] of dollarRanges)
+    text += raw.slice(text.length, start) + blankComments(raw.slice(start, end));
+  text += raw.slice(text.length);
   const events: Event[] = [];
+  const lineOf = lineCounter(text);
+  // A function body runs when it is called, if ever: its "drop table" does not count.
+  const functions = dollarRanges.filter(([start]) => !isDoBlock(text, start));
   // "create table" written inside a quoted name, e.g. create policy "Users can create table rows".
   const quoted = (m: RegExpMatchArray) => inRanges(m.index!, quotedRanges);
 
@@ -103,9 +111,38 @@ function eventsOf(file: SourceFile): Event[] {
       name: key,
       ifNotExists: m[2] !== undefined,
       file: file.path,
-      line: lineAt(text, m.index),
+      line: lineOf(m.index),
       index: m.index,
     });
+  }
+  // A DO block runs with the migration. Its "create table" is usually conditional (inside an IF, or
+  // ignoring the error of a duplicate), so it counts as "if not exists".
+  for (const [start, end] of dollarRanges) {
+    if (!isDoBlock(text, start)) continue;
+    const from = text.indexOf('$', start + 1) + 1;
+    const created = (sql: string, indexOf: (i: number) => number) => {
+      const body = prepareSql(sql);
+      for (const m of body.text.matchAll(CREATE)) {
+        if (m[1] || inRanges(m.index, [...body.dollarRanges, ...body.quotedRanges])) continue;
+        const { key } = keyOf(m[3]!);
+        const index = from + indexOf(m.index);
+        const line = lineOf(index);
+        events.push({
+          kind: 'create',
+          key,
+          name: key,
+          ifNotExists: true,
+          file: file.path,
+          line,
+          index,
+        });
+      }
+    };
+    const body = text.slice(from, end);
+    created(body, (i) => i);
+    // execute 'create table ...', whole: 'create table t_' || x has a name that is not known.
+    for (const m of body.matchAll(/\bexecute\s+'((?:[^']|'')*)'(?=\s*(?:;|into\b|using\b))/gi))
+      created(m[1]!.replace(/''/g, "'"), () => m.index);
   }
   for (const m of text.matchAll(ALTER_RLS)) {
     if (quoted(m)) continue;
@@ -138,7 +175,7 @@ function eventsOf(file: SourceFile): Event[] {
     });
   }
   for (const m of text.matchAll(DROP)) {
-    if (quoted(m)) continue;
+    if (quoted(m) || inRanges(m.index, functions)) continue;
     const list = m[1]!.replace(/\b(?:cascade|restrict)\b/gi, '');
     for (const name of list.match(new RegExp(QUALIFIED, 'g')) ?? []) {
       events.push({ kind: 'drop', key: keyOf(name).key, index: m.index });
@@ -406,17 +443,28 @@ export const supa002: Rule = {
   category: 'supabase',
   appliesTo: (file) => sourceOf(file) !== undefined,
   check: ({ files, allFiles }) => {
-    // RLS only matters when the browser talks to the database directly through the Supabase SDK.
-    // Plain Postgres projects (Knex, Diesel, Prisma...) or server-only Supabase are not affected.
-    if (!usesSupabaseInBrowser(allFiles)) return { findings: [] };
     const of = (src: Source) => files.filter((f) => sourceOf(f) === src);
     const migrations = of('migration');
-    const drizzle = drizzleOnSupabase(of('drizzle'), allFiles);
-    const state = replay(migrations, of('loose'), drizzle);
-    const verified = rlsInDumps(of('dump'));
     const autoRls = hasRlsEventTrigger(
       allFiles.filter((f) => f.path.endsWith('.sql') && !NOT_A_MIGRATION.test(f.path)),
     );
+    // RLS only matters when the browser talks to the database directly through the Supabase SDK.
+    // Plain Postgres projects (Knex, Diesel, Prisma...) or server-only Supabase are not affected.
+    // But a mobile app, another repository or plain requests can also use the public key, so tables
+    // of a Supabase project without RLS are named as not verified.
+    if (!usesSupabaseInBrowser(allFiles)) {
+      const state = replay(migrations, of('loose'), drizzleOnSupabase(of('drizzle'), allFiles));
+      const tables = findingsOf(state, rlsInDumps(of('dump')), autoRls)
+        .filter((f) => f.details?.autoRls !== 'true')
+        .map(table)
+        .sort();
+      if (tables.length === 0) return { findings: [] };
+      const details = { tables: tables.join(', ') };
+      return { findings: [], coverage: [{ ruleId: ID, key: 'no-browser-client', details }] };
+    }
+    const drizzle = drizzleOnSupabase(of('drizzle'), allFiles);
+    const state = replay(migrations, of('loose'), drizzle);
+    const verified = rlsInDumps(of('dump'));
     const findings = findingsOf(state, verified, autoRls);
     if (migrations.length === 0 && drizzle.length === 0) {
       // The generated types still name the real tables: list them, none of them can be checked.
@@ -482,10 +530,19 @@ export const supa002: Rule = {
         `I cannot verify the RLS of these tables because they were created outside the migrations ` +
         `(they are in src/integrations/supabase/types.ts), check them in the Supabase dashboard: ` +
         `${note.details?.tables ?? ''}`,
+      'no-browser-client': (note) =>
+        `your migrations create tables without Row Level Security, but I found no browser ` +
+        `code that uses Supabase, so I cannot tell whether anyone can reach them. If an app or ` +
+        `another project uses the public (anon) key of this database, they are probably open to ` +
+        `everyone: ${note.details?.tables ?? ''}`,
     },
   },
-  // Same read-only query for both: it lists every public table with its RLS and policies.
+  // Same read-only query for all: it lists every public table with its RLS and policies.
   coverageCheck: {
-    en: { 'no-sql-migrations': rlsCheckSql('en'), 'tables-outside-migrations': rlsCheckSql('en') },
+    en: {
+      'no-sql-migrations': rlsCheckSql('en'),
+      'tables-outside-migrations': rlsCheckSql('en'),
+      'no-browser-client': rlsCheckSql('en'),
+    },
   },
 };

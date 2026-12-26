@@ -117,7 +117,14 @@ const placeholders = (fmt: string) => fmt.replace(/%%/g, '').match(/%[IsL]/g)?.l
 /** Resolves one argument of format() to a value per iteration, or undefined if unknown. */
 type Resolve = (arg: string) => string[] | undefined;
 
-function loopEvents(b: string, start: number, end: number, base: number, resolve: Resolve) {
+function loopEvents(
+  b: string,
+  start: number,
+  end: number,
+  base: number,
+  resolve: Resolve,
+  evenInsideIf = false,
+) {
   const events: LoopRlsEvent[] = [];
   const body = b.slice(start, end);
   for (const m of body.matchAll(EXECUTE_FORMAT)) {
@@ -125,7 +132,7 @@ function loopEvents(b: string, start: number, end: number, base: number, resolve
     const before = body.slice(0, m.index);
     const thens = before.match(/\bthen\b/gi)?.length ?? 0;
     const endIfs = before.match(/\bend\s+if\b/gi)?.length ?? 0;
-    if (thens > endIfs) continue;
+    if (thens > endIfs && !evenInsideIf) continue;
     const fmt = unquote(m[1]!);
     const args = splitArgs(m[2]!);
     // Positional placeholders (%1$I) or a different number of arguments: not understood.
@@ -255,6 +262,10 @@ function allTablesEvents(b: string, base: number): LoopRlsEvent[] {
 
 function eventsInBody(b: string, base: number): LoopRlsEvent[] {
   const events: LoopRlsEvent[] = allTablesEvents(b, base);
+  // With the name written in the call: format('alter table %I ...', 'todos'). Inside an IF it counts
+  // like a plain "alter table" there, usually next to the "create table" of the same condition.
+  const written: Resolve = (arg) => (/^'\w+'$/.test(arg) ? [unquote(arg)] : undefined);
+  events.push(...loopEvents(b, 0, b.length, base, written, true));
   for (const m of b.matchAll(FOREACH)) {
     const list = /^array\b/i.test(m[2]!) ? arrayLiteral(m[2]!) : declaredArray(b, m[2]!);
     const start = m.index + m[0].length;
@@ -290,14 +301,23 @@ function eventsInBody(b: string, base: number): LoopRlsEvent[] {
 }
 
 /**
+ * Whether the dollar-quoted body at `start` is an anonymous DO block, which runs when the migration
+ * runs; a function body only runs when called.
+ */
+export function isDoBlock(text: string, start: number): boolean {
+  let end = start;
+  while (end > 0 && /\s/.test(text[end - 1]!)) end--; // it can be long: comments are blanked
+  return /\bdo(?:\s+language\s+(?:\w+|'[^']*'))?$/i.test(text.slice(Math.max(0, end - 60), end));
+}
+
+/**
  * RLS events of the loops inside the DO blocks of a prepared SQL text (whose dollar-quoted bodies
  * are kept as written).
  */
 export function rlsInDoLoops(text: string, dollarRanges: [number, number][]): LoopRlsEvent[] {
   const events: LoopRlsEvent[] = [];
   for (const [s, e] of dollarRanges) {
-    // Only anonymous DO blocks run when the migration runs; a function body runs when called.
-    if (!/\bdo(?:\s+language\s+\w+)?\s*$/i.test(text.slice(Math.max(0, s - 40), s))) continue;
+    if (!isDoBlock(text, s)) continue;
     events.push(...eventsInBody(blankComments(text.slice(s, e)), s));
   }
   return events;
