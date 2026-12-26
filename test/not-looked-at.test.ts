@@ -230,6 +230,26 @@ describe('git', () => {
     ]);
   });
 
+  it('believes this repository first, when a folder has become another one', async () => {
+    const root = project({ 'web/db.js': `connect("${DB_URL}")` });
+    git(root, 'init', '-q');
+    git(root, 'add', '.');
+    git(join(root, 'web'), 'init', '-q');
+    await expectFinding(root, 'SECRET-003', 'web/db.js:1');
+  });
+
+  it('leaves out a copy of another project in an ignored folder', async () => {
+    const root = project({
+      '.gitignore': 'reference/\n',
+      'reference/other/db.js': `connect("${DB_URL}")`,
+    });
+    git(root, 'init', '-q');
+    git(join(root, 'reference/other'), 'init', '-q');
+    git(join(root, 'reference/other'), 'add', '.');
+    const json = JSON.parse((await cli(root, 'json')).out);
+    expect([json.filesScanned, json.findings]).toEqual([1, []]);
+  });
+
   it('is not misled by the variables of a git hook', async () => {
     const root = project({ 'web/db.js': `connect("${DB_URL}")` });
     git(root, 'init', '-q');

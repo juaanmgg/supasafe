@@ -105,7 +105,7 @@ function decode(buf: Buffer): string | undefined {
   const encoding = utf16(buf);
   if (!encoding && looksBinary(buf)) return undefined;
   // UTF-16 with ordinary text added at the end (echo ... >> .env, from another terminal).
-  if (encoding && /[\t\r\n -~]{16}/.test(buf.toString('latin1'))) {
+  if (encoding && /[\t\r\n -~]{24}/.test(buf.toString('latin1'))) {
     return buf
       .toString('latin1')
       .replace(/^(?:ÿþ|þÿ)/, '')
@@ -211,16 +211,25 @@ export async function walk(root: string): Promise<WalkResult> {
   }
 
   const tracked = await gitTrackedFiles(root);
+  // A copy of another project in an ignored folder is not part of this one.
+  const repos = nestedRepos.filter((dir) => !isIgnored(`${dir}/`, scopes));
   const nested = new Map<string, Set<string> | undefined>();
-  for (const dir of nestedRepos) nested.set(dir, await gitTrackedFiles(join(root, dir)));
-  /** Asks the repository the file belongs to: the closest one. */
+  for (let i = 0; i < repos.length; i += 8) {
+    await Promise.all(
+      repos.slice(i, i + 8).map(async (dir) => {
+        nested.set(dir, await gitTrackedFiles(join(root, dir)));
+      }),
+    );
+  }
+  /** Whether this repository, or the closest one that the file is inside of, has it. */
   const isTracked = (path: string): boolean | undefined => {
+    if (tracked?.has(path)) return true;
     if (nested.size > 0) {
       for (let dir = posix.dirname(path); dir !== '.'; dir = posix.dirname(dir)) {
         if (nested.has(dir)) return nested.get(dir)?.has(path.slice(dir.length + 1));
       }
     }
-    return tracked?.has(path);
+    return tracked ? false : undefined;
   };
 
   const result: WalkResult = {
