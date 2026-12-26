@@ -33,6 +33,9 @@ All notable changes to supasafe are documented here. The format follows
 
 ### Fixed
 
+- **SECRET-002** no longer takes a message such as "Password must be at least 8 characters" for an
+  admin password, and reports well-known values in CI files (`NEXTAUTH_SECRET: test` in
+  `.github/workflows`) as medium instead of critical.
 - Files saved as UTF-16, as Windows PowerShell does with `echo ... > .env`, are read. Before, they
   were skipped as binary.
 - A file or folder without permission no longer stops the whole scan: the rest is checked.

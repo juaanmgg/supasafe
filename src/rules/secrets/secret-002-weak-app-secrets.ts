@@ -112,6 +112,33 @@ function isNotALiteral(value: string, name: string): boolean {
   return false;
 }
 
+/** "Password must...", "The admin password is required", "Las contraseñas no coinciden"... */
+const ABOUT_PASSWORD = new RegExp(
+  String.raw`^(?:(?:the|your|la|las|a|as|sua|su|tu|le|das)\s+)?(?:(?:new|admin|administrator)\s+)?` +
+    String.raw`(?:passwords?|contraseñas?|senhas?|mot de passe|passwort)\s+(?:(?:de|do|del)\s+(?:admin|administrador)\s+)?` +
+    String.raw`(?:must|cannot|can't|don't match|do not match|is (?:required|invalid|incorrect|wrong|too|not)|` +
+    String.raw`debe|es (?:obligatoria|incorrecta|demasiado)|no coinciden|deve|é (?:obrigatória|inválida)|não coincidem|doit|muss)(?!\p{L})`,
+  'iu',
+);
+/** "Enter your password", "Please enter a password", "At least 8 characters" */
+const REQUEST =
+  /^(?:please )?enter (?:your|the|an?) |^(?:at least|al menos|pelo menos|minimum) \d+ /i;
+
+/**
+ * adminPassword: 'Password must be at least 8 characters'. A sentence is not enough, because people
+ * do use them ("this must be a strong password"), and nor is one that gives the password.
+ */
+function isMessage(value: string): boolean {
+  const text = value.trim();
+  return (
+    (ABOUT_PASSWORD.test(text) || REQUEST.test(text)) &&
+    // "Password must be: Sunshine", "Admin123", "123456"
+    !/:|\d{4}/.test(text) &&
+    !text.split(/\s+/).some((w) => /\d/.test(w) && /\p{L}/u.test(w)) &&
+    !/chang|cambi|troca|mud[ae]/i.test(text)
+  );
+}
+
 // ------------------------------------------------------------------ which files
 
 const CODE = /\.(?:[cm]?[jt]sx?|py|rb|php|go|java|kt|cs|rs|ex|exs|scala|groovy)$/;
@@ -138,6 +165,9 @@ function appliesTo(file: SourceFile): boolean {
   if (NOT_APP_CODE.some((re) => re.test(p)) || DOTENV_TEMPLATE.test(p)) return false;
   return CODE.test(p) || CONFIG.test(p) || DOTENV.test(p) || DOCKERFILE.test(p) || DOCS.test(p);
 }
+
+/** Files that can have texts for people. In a .env or a Dockerfile, a sentence is the password. */
+const MESSAGES = /\.(?:[cm]?[jt]sx?|vue|svelte|py|rb|php)$/;
 
 /** Files where values can be unquoted (KEY=value, key: value). */
 const isUnquotedConfig = (p: string) =>
@@ -256,6 +286,15 @@ export function isLocalComposeFile(path: string): boolean {
   return /^(?:docker-)?compose[^/]*\.ya?ml$/i.test(name) && !/prod/i.test(name);
 }
 
+/**
+ * Continuous integration files: GitHub Actions, GitLab, CircleCI, Travis... The build and
+ * the tests need some value for each variable, and a known one is what people write.
+ */
+export const isCiFile = (path: string): boolean =>
+  /(?:^|\/)(?:\.github\/workflows\/[^/]+|\.circleci\/config|\.gitlab-ci|\.gitlab\/ci\/[^/]+|\.travis|\.drone|azure-pipelines|bitbucket-pipelines)\.ya?ml$/i.test(
+    path,
+  );
+
 // ------------------------------------------------------------------ local-only files
 
 /** Hosts in URLs (postgres://u:p@db:5432, http://localhost:3000) and in *_HOST=value lines. */
@@ -357,7 +396,7 @@ function hasRealEmailNear(lines: string[], i: number): boolean {
 /**
  * weak (a public, well-known value) → critical; short or hardcoded → high. Tests and docs → medium:
  * probably an example, but a real secret there is exposed all the same. Obvious test values in
- * test files → low. Files that only point to the developer's machine: .env → medium, e2e tests and
+ * test files → low. A well-known value in a CI file → medium. Files that only point to the developer's machine: .env → medium, e2e tests and
  * maintenance scripts → low.
  */
 function severityOf(
@@ -369,6 +408,7 @@ function severityOf(
   if (isTest(path) && looksLikeTestValue(value)) return 'low';
   if (local === 'script') return 'low';
   if (local === 'env' || isTestOrDoc(path)) return 'medium';
+  if (s === 'weak' && isCiFile(path)) return 'medium';
   if (s === 'weak' && !isLocalComposeFile(path)) return 'critical';
   return 'high';
 }
@@ -398,6 +438,9 @@ function check(file: SourceFile, allFiles: SourceFile[]): Finding[] {
       // In tests and docs, obvious placeholders ("your-secret-here") are just instructions.
       if (example && PLACEHOLDER.test(m.value)) continue;
       if (m.fallback && isGuardedByStop(file, m.name)) continue;
+      if (m.kind === 'password' && !m.fallback && MESSAGES.test(file.path) && isMessage(m.value)) {
+        continue;
+      }
       const s = strength(m.value);
       let severity = severityOf(file.path, m.value, s, local);
       // A password typed into a local script next to a real email is probably a real account's.
@@ -456,6 +499,22 @@ const composeFiles = (fs: Finding[]) => [
   ...new Set(fs.filter((f) => isLocalComposeFile(f.file)).map((f) => f.file)),
 ];
 
+const CI_NOTE =
+  'in a file for automatic tests and builds, a value like this is usually only a filler. If this ' +
+  'file also publishes your app with it, anyone can log in as any user.';
+
+const ciFillers = (fs: Finding[]) =>
+  fs.filter((f) => isCiFile(f.file) && d(f, 'strength') === 'weak');
+
+function withCiNote(explain: string, fs: Finding[]): string {
+  const files = [
+    ...new Set(
+      fs.filter((f) => isCiFile(f.file) && d(f, 'strength') === 'weak').map((f) => f.file),
+    ),
+  ];
+  return files.length === 0 ? explain : `${explain}\n${files.join(', ')}: ${CI_NOTE}`;
+}
+
 const LOCAL_NOTE =
   'They only point to your own machine (localhost), so the risk is low as long as this secret is never used in production.';
 
@@ -474,7 +533,13 @@ const EXPLAIN_EN =
 const numbered = (steps: string[]) => steps.map((st, i) => `${i + 1}. ${st}`).join('\n');
 const varList = (fs: Finding[]) => (names(fs).length ? ` (${names(fs).join(', ')})` : '');
 
-function fixPromptEn(fs: Finding[]): string {
+const CI_STEP =
+  'If the value is only a filler for the tests, leave it and tell me so. If the file also ' +
+  'publishes the app, read the value from the secrets of that service.';
+
+/** What to do with the secrets of the app itself, which are not a filler for the tests. */
+function appSteps(fs: Finding[]): string[] {
+  if (fs.length === 0) return [];
   const fallbacks = fs.filter(isFallback);
   const steps = [
     'Remove the literal values and read each secret from an environment variable' +
@@ -503,6 +568,18 @@ function fixPromptEn(fs: Finding[]): string {
         'one-time setup step, and never ship a known password.',
     );
   }
+  return steps;
+}
+
+function fixPromptEn(fs: Finding[]): string {
+  const ci = ciFillers(fs);
+  const steps = appSteps(fs.filter((f) => !ci.includes(f)));
+  if (ci.length > 0) {
+    steps.push(
+      `${steps.length > 0 ? 'Except in' : 'These are'} files for automatic tests and builds:\n` +
+        `${bullets(ci.map(at))}\n${CI_STEP}`,
+    );
+  }
   return (
     'My app has weak or hardcoded secrets that are used to sign sessions/login tokens or as ' +
     'admin passwords. Anyone who knows them can log in as any user. They are here:\n' +
@@ -514,7 +591,7 @@ function fixPromptEn(fs: Finding[]): string {
 
 export const secret002: Rule = {
   id: ID,
-  severity: 'critical', // weak; short/hardcoded and local compose files high; tests, docs and local .env medium; local scripts low
+  severity: 'critical', // weak; short/hardcoded and local compose files high; weak in CI files, tests, docs and local .env medium; local scripts low
   category: 'secrets',
   appliesTo,
   // Not the weak ones: they are public, and words such as "secret" are all over the report.
@@ -535,7 +612,7 @@ export const secret002: Rule = {
             ? EXPLAIN_EN
             : `${EXPLAIN_EN}\n${compose.join(', ')}: If you only use this file locally, the risk is low; if you deploy with it, anyone can forge sessions.`;
         return withEnvGitNote(
-          withExampleNote(withLocalNote(base, fs), fs, 'en'),
+          withExampleNote(withCiNote(withLocalNote(base, fs), fs), fs, 'en'),
           fs,
           'en',
           'secret',
