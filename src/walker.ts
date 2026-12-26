@@ -70,7 +70,8 @@ function isIgnored(path: string, scopes: GitignoreScope[]): boolean {
   for (const { dir, ig } of scopes) {
     if (dir === '' || path.startsWith(`${dir}/`)) {
       const rel = dir === '' ? path : path.slice(dir.length + 1);
-      if (ig.ignores(rel)) return true;
+      // Empty for the folder that the .gitignore is in.
+      if (rel !== '' && ig.ignores(rel)) return true;
     }
   }
   return false;

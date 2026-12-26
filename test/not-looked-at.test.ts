@@ -218,6 +218,7 @@ describe('git', () => {
     const root = project({
       'src/a.ts': 'x',
       'backend/db.js': `connect("${DB_URL}")`,
+      'backend/.gitignore': 'node_modules\n',
       'backend/new.js': `connect("${DB_URL}")`,
     });
     git(root, 'init', '-q');
