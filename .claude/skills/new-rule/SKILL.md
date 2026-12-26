@@ -52,7 +52,7 @@ Before starting, read `CLAUDE.md` (principles, architecture and severity convent
 ## 4. Checks
 
 ```bash
-npm test && npm run typecheck && npm run lint
+npm run verify
 ```
 
 If lint fails only on formatting, run `npm run format` and run `npm run lint` again.
