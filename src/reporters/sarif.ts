@@ -32,6 +32,12 @@ function fenced(text: string, lang = 'text'): string {
   return `${fence}${lang}\n${text}\n${fence}`;
 }
 
+/** A text of the report inside Markdown: the names in it cannot become links or styles. */
+const asMarkdown = (text: string) =>
+  text.replace(/[\\`*_[\]<>|~]/g, '\\$&').replace(/www\./gi, (w) => `${w.slice(0, 3)}\\.`);
+/** The same for a text that has no web address of ours. */
+const withoutLinks = (text: string) => asMarkdown(text).replaceAll('://', '\\://');
+
 /**
  * Renders the report as SARIF 2.1.0. Every text comes from the report, whose evidence and
  * prompts are already masked, so no secret is ever written in full here either.
@@ -43,7 +49,7 @@ export function renderSarif(report: Report, lang: Lang): string {
     fullDescription: { text: issue.explain },
     help: {
       text: issue.fix,
-      markdown: `${issue.fix}\n\n**${PROMPT_LABEL[lang]}**\n\n${fenced(issue.fixPrompt)}`,
+      markdown: `${asMarkdown(issue.fix)}\n\n**${PROMPT_LABEL[lang]}**\n\n${fenced(issue.fixPrompt)}`,
     },
     defaultConfiguration: { level: LEVEL[issue.severity] },
     properties: {
@@ -112,7 +118,9 @@ export function renderSarif(report: Report, lang: Lang): string {
                 level: 'warning',
                 message: {
                   text: c.message,
-                  ...(c.check && { markdown: `${c.message}\n\n${fenced(c.check, 'sql')}` }),
+                  ...(c.check && {
+                    markdown: `${withoutLinks(c.message)}\n\n${fenced(c.check, 'sql')}`,
+                  }),
                 },
                 associatedRule: { id: c.ruleId },
               })),

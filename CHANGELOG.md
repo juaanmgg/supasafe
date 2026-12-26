@@ -19,6 +19,11 @@ All notable changes to supasafe are documented here. The format follows
 - **SECRET-003** and **SECRET-004** warn about database passwords and private keys in files that are
   neither in git nor in `.gitignore`: your next commit could publish them. The score does not change.
 
+### Security
+
+- Names of files, tables and variables with unusual characters are shown in one line, and are not
+  copied into the explanations or the fix prompt, which say where to find them instead.
+
 ### Added
 
 - The three formats name the files that were not looked at: larger than 1 MB, without permission,

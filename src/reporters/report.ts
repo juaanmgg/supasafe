@@ -1,5 +1,6 @@
 import type { ScanResult, ScanFinding } from '../scanner.js';
 import { messages } from '../i18n/index.js';
+import { forTexts, noteForTexts, quotedPath } from '../redact.js';
 import { computeScore, summarize } from '../score.js';
 import type { CoverageNote, Lang, Rule, ScanNotice, Severity } from '../types.js';
 import { SEVERITIES } from '../types.js';
@@ -41,7 +42,8 @@ const MAX_NAMES = 5;
 export function noticeText({ key, files }: ScanNotice, lang: Lang): string {
   const m = messages(lang);
   const rest = files.length - MAX_NAMES;
-  const names = files.slice(0, MAX_NAMES).join(', ') + (rest > 0 ? ` ${m.andMore(rest)}` : '');
+  const names =
+    files.slice(0, MAX_NAMES).map(quotedPath).join(', ') + (rest > 0 ? ` ${m.andMore(rest)}` : '');
   return m.notices[key](names);
 }
 
@@ -55,6 +57,7 @@ export function buildReport(result: ScanResult, lang: Lang): Report {
   const issues: Issue[] = [...grouped].map(([ruleId, findings]) => {
     const rule = byId.get(ruleId)!;
     const text = rule.text[lang];
+    const safe = findings.map(forTexts);
     // The issue is as severe as its most severe finding.
     const severity =
       SEVERITIES.find((s) => findings.some((f) => f.severity === s)) ?? rule.severity;
@@ -62,9 +65,9 @@ export function buildReport(result: ScanResult, lang: Lang): Report {
       ruleId,
       severity,
       title: text.title,
-      explain: typeof text.explain === 'function' ? text.explain(findings) : text.explain,
-      fix: text.fix(findings),
-      fixPrompt: text.fixPrompt(findings),
+      explain: typeof text.explain === 'function' ? text.explain(safe) : text.explain,
+      fix: text.fix(safe),
+      fixPrompt: `${text.fixPrompt(safe)}\n${messages(lang).namesAreData}`,
       findings,
     };
   });
@@ -79,7 +82,7 @@ export function buildReport(result: ScanResult, lang: Lang): Report {
     coverage: result.coverage.map((c) => {
       const rule = byId.get(c.ruleId);
       const resolve = (t: string | ((note: CoverageNote) => string) | undefined) =>
-        typeof t === 'function' ? t(c) : t;
+        typeof t === 'function' ? t(noteForTexts(c)) : t;
       const check = resolve(rule?.coverageCheck?.[lang][c.key]);
       return {
         ...c,

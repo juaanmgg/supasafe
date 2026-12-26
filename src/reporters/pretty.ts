@@ -2,6 +2,7 @@ import { relative } from 'node:path';
 import { createColors } from 'picocolors';
 import { messages } from '../i18n/index.js';
 import { TOOL_NAME, VERSION } from '../meta.js';
+import { plain, safePath } from '../redact.js';
 import type { Lang, Severity } from '../types.js';
 import { NOT_IN_GIT, SEVERITIES } from '../types.js';
 import type { Report } from './report.js';
@@ -39,13 +40,36 @@ export function wrap(text: string, width: number, indent = ''): string[] {
   return out;
 }
 
+/** Characters that take two columns: Chinese, Japanese and Korean, and emoji. */
+const WIDE =
+  /[\u1100-\u115F\u2E80-\uA4CF\uA960-\uA97F\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6\u{16FE0}-\u{1B2FF}\u{1F000}-\u{3FFFF}]|\p{Emoji_Presentation}/u;
+
+/**
+ * Cuts a text of the project into lines of at most `width` columns. If the terminal did it, the
+ * rest would start at the left edge and could pass for a line of ours.
+ */
+export function cut(text: string, width: number): string[] {
+  const lines = [''];
+  let used = 0;
+  for (const char of text) {
+    const columns = WIDE.test(char) ? 2 : 1;
+    if (used + columns > width) {
+      lines.push('');
+      used = 0;
+    }
+    lines[lines.length - 1] += char;
+    used += columns;
+  }
+  return lines;
+}
+
 /** "1. Do this. 2. Do that." -> one step per line. */
 const splitSteps = (text: string) => text.replace(/\s+(?=\d+\.\s)/g, '\n');
 
 export function renderPretty(report: Report, opts: PrettyOptions): string {
   const c = createColors(opts.color);
   const m = messages(opts.lang);
-  const width = Math.min(opts.width ?? 80, 100);
+  const width = Math.max(20, Math.min(opts.width || 80, 100));
   const sevColor: Record<Severity, (s: string) => string> = {
     critical: (s) => c.bold(c.bgRed(c.white(s))),
     high: (s) => c.bold(c.red(s)),
@@ -56,7 +80,7 @@ export function renderPretty(report: Report, opts: PrettyOptions): string {
   const push = (...l: string[]) => lines.push(...l);
 
   // Header
-  const shownPath = relative(opts.cwd ?? process.cwd(), report.root) || '.';
+  const shownPath = plain(relative(opts.cwd ?? process.cwd(), report.root) || '.');
   let header = `${c.bold(TOOL_NAME)} v${VERSION} · ${m.scanned(report.filesScanned, shownPath)}`;
   if (report.skipped.length > 0) header += c.dim(` · ${m.skipped(report.skipped.length)}`);
   push('', header, '');
@@ -110,8 +134,12 @@ export function renderPretty(report: Report, opts: PrettyOptions): string {
     for (const f of issue.findings) {
       // When the locations of one rule differ in severity, label the less severe ones.
       const tag = f.severity !== sev ? `  ${sevColor[f.severity](m.severity[f.severity])}` : '';
-      push(`   ${c.cyan(`${f.file}:${f.line}`)}${tag}`);
-      if (f.evidence) push(`     ${c.dim(f.evidence)}`);
+      // An ordinary path stays whole, so that it can be clicked or copied.
+      const place = `${f.file}:${f.line}`;
+      const places = safePath(f.file) === f.file ? [place] : cut(place, width - 5);
+      places.forEach((l, i) => push(`${i ? '     ' : '   '}${c.cyan(l)}`));
+      lines[lines.length - 1] += tag;
+      if (f.evidence) push(...cut(f.evidence, width - 5).map((l) => `     ${c.dim(l)}`));
     }
     push('', `   ${c.bold(m.whatsWrong)}`, ...wrap(issue.explain, width, '     '));
     push('', `   ${c.bold(m.howToFix)}`, ...wrap(splitSteps(issue.fix), width, '     '));

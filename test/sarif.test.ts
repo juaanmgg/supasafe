@@ -49,7 +49,8 @@ describe('SARIF output on the vulnerable fixture', () => {
     for (const rule of rules) {
       expect(rule.shortDescription.text).not.toBe('');
       expect(rule.help.text).toMatch(/^1\. /);
-      expect(rule.help.markdown).toContain(rule.help.text);
+      // The Markdown has the same text, with its symbols escaped.
+      expect(rule.help.markdown.replace(/\\(?=[^A-Za-z0-9\s])/g, '')).toContain(rule.help.text);
       expect(rule.properties.severity).toMatch(/^(critical|high|medium|low)$/);
     }
     expect(rules[2].defaultConfiguration.level).toBe('error'); // SUPA-002 is high

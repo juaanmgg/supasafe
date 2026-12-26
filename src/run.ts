@@ -2,6 +2,7 @@ import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Command, CommanderError, Option } from 'commander';
 import { TOOL_NAME, VERSION } from './meta.js';
+import { plain } from './redact.js';
 import { scan } from './scanner.js';
 import { messages } from './i18n/index.js';
 import { hasBlockingFindings } from './score.js';
@@ -82,7 +83,7 @@ export async function run(args: string[], io: Io = defaultIo): Promise<number> {
       // --help and --version exit with code 0 through exitOverride.
       return err.exitCode === 0 ? EXIT_OK : EXIT_USAGE;
     }
-    io.stderr(`${TOOL_NAME}: ${(err as Error).message}\n`);
+    io.stderr(`${TOOL_NAME}: ${plain((err as Error).message)}\n`);
     return EXIT_USAGE;
   }
 
@@ -92,7 +93,7 @@ export async function run(args: string[], io: Io = defaultIo): Promise<number> {
     if (report.filesScanned === 0 && report.issues.length === 0) {
       // Not a 100/100: nothing was looked at.
       const reasons = report.notices.map((n) => `  - ${n.message}\n`).join('');
-      io.stderr(`${TOOL_NAME}: ${messages('en').nothingScanned(options.path)}\n${reasons}`);
+      io.stderr(`${TOOL_NAME}: ${messages('en').nothingScanned(plain(options.path))}\n${reasons}`);
       return EXIT_USAGE;
     }
     io.stdout(
@@ -104,7 +105,7 @@ export async function run(args: string[], io: Io = defaultIo): Promise<number> {
     );
     return hasBlockingFindings(result.findings) ? EXIT_FINDINGS : EXIT_OK;
   } catch (err) {
-    io.stderr(`${TOOL_NAME}: ${(err as Error).message}\n`);
+    io.stderr(`${TOOL_NAME}: ${plain((err as Error).message)}\n`);
     return EXIT_USAGE;
   }
 }
