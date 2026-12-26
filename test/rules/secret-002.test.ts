@@ -678,12 +678,19 @@ describe('SECRET-002 messages about a password', () => {
     "Passwords don't match, enter it again",
     'La contraseña debe tener al menos 8 caracteres',
     'A senha deve ter no mínimo 8 caracteres',
+    'Las contraseñas no coinciden',
+    'Please enter a password',
+    'At least 8 characters',
   ])('is not a password: %s', (text) => {
     expect(findings({ 'src/form.ts': `const errors = { adminPassword: "${text}" };` })).toEqual([]);
   });
 
   it.each([
     ['a sentence with a password in it', "const adminPassword = 'Admin must use Welcome2024!';"],
+    ['a common password in a message', "const adminPassword = 'Password must be: Sunshine';"],
+    ['numbers', "const adminPassword = 'Password must be 12345678';"],
+    ['a sentence', "const adminPassword = 'this must be a strong password';"],
+    ['a description', "const adminPassword = 'default password is letmein, required';"],
     ['the same words with no message', "const adminPassword = 'enter sandman forever';"],
     ['a phrase', "const adminPassword = 'correct horse battery staple';"],
     ['a value to be changed', "const adminPassword = 'you must change this';"],
@@ -698,6 +705,7 @@ describe('SECRET-002 messages about a password', () => {
 
 describe('SECRET-002 sentences in configuration files', () => {
   it.each([
+    ['appsettings.json', '{ "adminPassword": "password must be 8 characters" }'],
     ['.env', 'ADMIN_PASSWORD="this must be a strong password"'],
     ['Dockerfile', 'ENV ADMIN_PASSWORD="this must be a strong password"'],
     ['docker-compose.prod.yml', 'ADMIN_PASSWORD: "this must be a strong password"'],
@@ -745,5 +753,6 @@ describe('SECRET-002 in CI files', () => {
     const explain = secret002.text.en.explain as (f: typeof fs) => string;
     expect(explain(fs)).toContain('.github/workflows/ci.yml: in a file for automatic tests');
     expect(secret002.text.en.fixPrompt(fs)).toContain('If the value is only a filler');
+    expect(secret002.text.en.fixPrompt(fs)).not.toContain('Remove the literal');
   });
 });
