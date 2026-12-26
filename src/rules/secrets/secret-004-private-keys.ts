@@ -1,6 +1,6 @@
 import { excerpt } from '../../mask.js';
-import type { Finding, Lang, Rule, SourceFile } from '../../types.js';
-import { gitDetail, withEnvGitNote } from '../shared/env-files.js';
+import { NOT_IN_GIT, type Finding, type Lang, type Rule, type SourceFile } from '../../types.js';
+import { gitDetail, notInGitNote, withEnvGitNote } from '../shared/env-files.js';
 import { at, bullets, detail as d } from '../shared/prompt.js';
 import { isTestOrDoc, withExampleNote } from '../shared/test-or-doc.js';
 
@@ -159,7 +159,19 @@ export const secret004: Rule = {
   category: 'secrets',
   appliesTo: (file) => !LOCKFILE.test(file.path),
   // Only files in the repository: a key file that git does not track is not exposed by it.
-  check: ({ files }) => ({ findings: files.filter((f) => f.tracked !== false).flatMap(check) }),
+  // The next commit could publish it, though.
+  check: ({ files }) => ({
+    findings: files.filter((f) => f.tracked !== false).flatMap(check),
+    coverage: notInGitNote(ID, files.filter((f) => f.tracked === false).flatMap(check)),
+  }),
+  coverageText: {
+    en: {
+      [NOT_IN_GIT]: (note) =>
+        'A private key is in files that git does not have yet, so it has not reached the ' +
+        'repository, but your next commit could publish it. Add them to .gitignore: ' +
+        `${note.details?.files}`,
+    },
+  },
   text: {
     en: {
       title: 'Private key stored in the repository',

@@ -10,6 +10,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   cpSync,
   mkdirSync,
   mkdtempSync,
@@ -76,6 +77,7 @@ for (const name of ['spawnSync', 'execSync', 'execFileSync']) {
   childProcess[name] = stop('program, with ' + name);
 }
 syncBuiltinESMExports();
+if (process.env.AS_TERMINAL) process.stdout.isTTY = process.stderr.isTTY = true;
 `,
 );
 
@@ -98,12 +100,14 @@ const env = {
 for (const name of ['PATH', 'Path', 'SystemRoot']) {
   if (process.env[name]) env[name] = process.env[name];
 }
-const node = (args) =>
-  spawnSync(process.execPath, ['--import', pathToFileURL(guard).href, ...args], {
+const node = (args, extra = {}, before = []) => {
+  const command = [...before, process.execPath, '--import', pathToFileURL(guard).href, ...args];
+  return spawnSync(command[0], command.slice(1), {
     cwd,
-    env,
+    env: { ...env, ...extra },
     encoding: 'utf8',
   });
+};
 
 const listFiles = (dir) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -144,6 +148,10 @@ const scripts = Object.keys(packages).filter((name) => packages[name].hasInstall
 check('nothing runs when it is installed', scripts.length === 0, scripts.join(', '));
 const answer = npm(['exec', '--no', '--', 'supasafe', '--version'], app).trim();
 check(`the command answers ${version}`, answer === version, answer);
+for (const option of ['--version', '--help']) {
+  const res = node([cli, option], { AS_TERMINAL: '1' });
+  check(`${option} in a terminal: exit code 0`, res.status === 0, `exit ${res.status}`);
+}
 
 // The guard is only worth something if it stops the usual ways of connecting.
 for (const [name, code] of [
@@ -175,6 +183,12 @@ for (const [name, exit] of [
   cpSync(join(REPO, 'test/fixtures', name), project, { recursive: true });
   const secrets = listFiles(project).flatMap((f) => readFileSync(f, 'utf8').match(KEY_LIKE) ?? []);
   const before = hashOf(project);
+  const colored = node([cli, project], { AS_TERMINAL: '1' });
+  check(
+    `${name}, in a terminal: exit code ${exit} and colors`,
+    colored.status === exit && colored.stdout.includes('\x1b['),
+    `exit ${colored.status} ${colored.stderr}`,
+  );
   for (const format of ['pretty', 'json', 'sarif']) {
     const res = node([cli, project, '--format', format]);
     writeFileSync(join(evidence, `${name}.${format}.txt`), res.stdout + res.stderr);
@@ -197,6 +211,33 @@ for (const [name, exit] of [
 
 const missing = node([cli, join(temp, 'does-not-exist')]);
 check('a folder that does not exist: exit code 2', missing.status === 2, `exit ${missing.status}`);
+
+const empty = join(temp, 'empty');
+mkdirSync(empty);
+const nothing = node([cli, empty]);
+check('an empty folder: exit code 2', nothing.status === 2, `exit ${nothing.status}`);
+
+// A file and a folder that cannot be read. The administrator can read everything, so in a container
+// that privilege is taken away first; Windows has no such permissions.
+if (process.platform !== 'win32') {
+  const locked = join(temp, 'locked');
+  mkdirSync(join(locked, 'private'), { recursive: true });
+  writeFileSync(join(locked, 'a.js'), '');
+  writeFileSync(join(locked, '.env'), 'A=1');
+  for (const name of ['.env', 'private']) chmodSync(join(locked, name), 0o000);
+  const asUser =
+    process.getuid() === 0 ? ['setpriv', '--bounding-set=-dac_override,-dac_read_search'] : [];
+  for (const format of ['pretty', 'json', 'sarif']) {
+    const res = node([cli, locked, '--format', format], {}, asUser);
+    const text = res.stdout?.replace(/\s+/g, ' ') ?? '';
+    check(
+      `what cannot be read is named and the rest is checked, ${format}`,
+      res.status === 0 && /No permission to read[^"]*: private\/, \.env/.test(text),
+      `exit ${res.status} ${res.error ?? res.stderr}`,
+    );
+  }
+  chmodSync(join(locked, 'private'), 0o700);
+}
 
 const written = [...readdirSync(home), ...readdirSync(cwd), ...readdirSync(tmp)];
 check('supasafe leaves no files behind', written.length === 0, written.join(', '));

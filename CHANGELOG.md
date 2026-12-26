@@ -12,8 +12,25 @@ All notable changes to supasafe are documented here. The format follows
   browser code that uses Supabase (a mobile app, another repository, plain requests). It
   names the tables as not verified, with the SQL query to check them. It is a warning: the score and
   the exit code do not change.
+- **A folder with nothing to check now ends with exit code 2** and an error, instead of 100/100 and
+  exit code 0. If a script runs supasafe on folders that can be empty, take it into account.
+- Every file that git tracks is checked, even if `.gitignore` excludes it now. Before, only `.env`
+  files were.
+- **SECRET-003** and **SECRET-004** warn about database passwords and private keys in files that are
+  neither in git nor in `.gitignore`: your next commit could publish them. The score does not change.
+
+### Added
+
+- The three formats name the files that were not looked at: larger than 1 MB, without permission,
+  links to something outside the folder, or not text when they should be. They also warn when the
+  project is in a git repository and git is missing or fails. In the JSON, `notices` has the
+  warnings and `skipped` every skipped file; in SARIF they are notifications.
 
 ### Fixed
+
+- Files saved as UTF-16, as Windows PowerShell does with `echo ... > .env`, are read. Before, they
+  were skipped as binary.
+- A file or folder without permission no longer stops the whole scan: the rest is checked.
 
 - **SUPA-002** also recognizes the older `@supabase/auth-helpers-*` packages, and tables created
   inside a `do $$ ... $$` block. An escape string (`E'Don\'t'`) or a nested comment no longer hides

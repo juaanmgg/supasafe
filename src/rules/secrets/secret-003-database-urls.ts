@@ -1,7 +1,7 @@
 import { excerpt, maskSecret } from '../../mask.js';
-import type { Finding, Lang, Rule, SourceFile } from '../../types.js';
+import { NOT_IN_GIT, type Finding, type Lang, type Rule, type SourceFile } from '../../types.js';
 import { isBrowserFile, PUBLIC_ENV_PREFIX } from '../shared/client-files.js';
-import { gitDetail, isEnvFile, withEnvGitNote } from '../shared/env-files.js';
+import { gitDetail, isEnvFile, notInGitNote, withEnvGitNote } from '../shared/env-files.js';
 import { isLocalHost } from '../shared/local-hosts.js';
 import { at, bullets, detail as d } from '../shared/prompt.js';
 import {
@@ -208,9 +208,17 @@ function checkFiles(files: SourceFile[], allFiles: SourceFile[]): Finding[] {
   return files.flatMap((f) => {
     const place = placeOf(f, allFiles);
     const findings = check(f, place);
-    return f.tracked === false ? findings.filter((x) => d(x, 'runsIn') !== 'server') : findings;
+    return f.tracked === false ? findings.filter((x) => !onlyLocal(x)) : findings;
   });
 }
+
+const onlyLocal = (f: Finding) => d(f, 'runsIn') === 'server';
+
+/** What `checkFiles` leaves out because git does not track the file. */
+const checkUntracked = (files: SourceFile[], allFiles: SourceFile[]): Finding[] =>
+  files
+    .filter((f) => f.tracked === false)
+    .flatMap((f) => check(f, placeOf(f, allFiles)).filter(onlyLocal));
 
 /** Gitignored .env files: only URLs in public-prefixed variables, which the build publishes. */
 function checkIgnoredEnv(file: SourceFile): Finding[] {
@@ -320,7 +328,16 @@ export const secret003: Rule = {
       ...checkFiles(files, allFiles),
       ...ignoredEnvFiles.filter((f) => isEnvFile(f.path)).flatMap(checkIgnoredEnv),
     ],
+    coverage: notInGitNote(ID, checkUntracked(files, allFiles)),
   }),
+  coverageText: {
+    en: {
+      [NOT_IN_GIT]: (note) =>
+        'A database URL with its password is in files that git does not have yet, so it has not ' +
+        'reached the repository, but your next commit could publish it. Add them to .gitignore, ' +
+        `or move the URL to a .env file that is there: ${note.details?.files}`,
+    },
+  },
   text: {
     en: {
       title: 'Database password written in a connection URL',

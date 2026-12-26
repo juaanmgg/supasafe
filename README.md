@@ -82,12 +82,14 @@ SARIF maps critical and high findings to `error`, medium to `warning` and low to
 each rule's fix in `help`. Secrets stay masked there too.
 
 **Exit codes:** `0` when there are no critical or high findings, `1` when there are (so you can
-use it in CI), `2` on errors such as a missing folder.
+use it in CI), `2` on errors such as a missing folder or one with nothing to check.
 
 The score goes from 0 to 100. Each rule with findings lowers it (critical −30, high −15,
 medium −5, low −2), and any critical finding caps it at 40. When something could not be checked
 (for example, a Supabase project with no SQL migrations, so Row Level Security cannot be
-verified), the report says so right below the score. A 100/100 never hides what was not checked.
+verified), the report says so right below the score, in every format. It also names the files that
+it could not look at: larger than 1 MB, without permission, or links to another folder. Images,
+fonts, compiled files and lockfiles are only counted (`skipped` in the JSON lists all of them).
 
 ## Measured on real apps
 
@@ -165,12 +167,13 @@ the code is still in your git history, so rotate it anyway (or use a tool that s
   prompts. Masking is a safety net, so look at a report before you share it.
 - It only scans local folders you point it at, never websites or URLs, and it never runs code
   from your project.
-- It respects your `.gitignore` and skips `node_modules`, `.git`, binary files and files larger
-  than 1 MB.
+- It respects your `.gitignore`, except for files that git tracks anyway, and skips `node_modules`,
+  `.git`, binary files and files larger than 1 MB.
 - Inside a git repository it checks (with `git ls-files`, locally) whether each `.env` file with a
   finding is versioned. If it is, the report says the secret is already exposed in the repository
   and must be rotated; if it only exists on your computer, it tells you to add it to `.gitignore`.
-  A `.env` that was committed before being added to `.gitignore` is still scanned.
+  A file that was committed before being added to `.gitignore` is still scanned. If git is missing or
+  does not answer, the report says so.
 
 To report a security problem privately, see [SECURITY.md](SECURITY.md).
 
@@ -182,7 +185,7 @@ To report a security problem privately, see [SECURITY.md](SECURITY.md).
 
 **SECRET-003** (critical / medium / low): Database connection URLs with the password written in them (`postgres://`, `postgresql://`, `mysql://`, `mariadb://`, `mongodb://`, `mongodb+srv://`, including the Supabase pooler) in files of the repository or in browser code. A `.env` or server file that git does not track is where the URL should be and is not reported. Placeholders such as `[YOUR-PASSWORD]`, `<password>`, `${DB_PASSWORD}` or `TU_CONTRASEÑA`, and made-up hosts (`db.SEU_PROJETO.supabase.co`, a Supabase host without a real project ref) are ignored. Low when the host is your own machine (localhost, 127.0.0.1, a docker-compose service); medium in tests and fixtures, and in Markdown docs only when the password looks like an example: a password for a real Supabase project (`db.<ref>.supabase.co`, or the pooler with the user `postgres.<ref>`) stays critical even in a README. The fix starts by resetting the database password in the Supabase dashboard.
 
-**SECRET-004** (critical / medium / low): Private keys (`-----BEGIN ... PRIVATE KEY-----`: PKCS#8, RSA, EC, OpenSSH, encrypted, PGP) in files of the repository, also inside JSON (Firebase/Google service accounts) or code strings. Public keys and certificates are ignored, and so are markers without a real key body (code that checks the marker, templates, placeholders). Key files that git does not track are not reported. Medium in tests, fixtures and docs; low for local development certificate keys (`localhost-key.pem`, `*.local-key.pem`, as made by mkcert). Only the marker is shown, never the key.
+**SECRET-004** (critical / medium / low): Private keys (`-----BEGIN ... PRIVATE KEY-----`: PKCS#8, RSA, EC, OpenSSH, encrypted, PGP) in files of the repository, also inside JSON (Firebase/Google service accounts) or code strings. Public keys and certificates are ignored, and so are markers without a real key body (code that checks the marker, templates, placeholders). Key files that git does not track are not findings: if `.gitignore` does not exclude them either, the report warns that your next commit could publish them. Medium in tests, fixtures and docs; low for local development certificate keys (`localhost-key.pem`, `*.local-key.pem`, as made by mkcert). Only the marker is shown, never the key.
 
 **SUPA-001** (critical / medium / low): The Supabase `service_role` (admin) key exposed: hardcoded (JWT or `sb_secret_`) in any file of the repository, including Edge Functions, server code, SQL and committed `.env` files; read from public env vars such as `import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY` in browser code; or stored in a `VITE_`/`NEXT_PUBLIC_` variable, even in a gitignored `.env`, since the build publishes those. Medium in tests and docs. Low in a `.env` file that git does not track and without a public prefix: the key is where it should be, it just must never be committed. Only JWTs issued by Supabase count (`iss` = `supabase`, a project `ref` and a full-length signature): made-up test tokens and the public local-development key (`supabase-demo`) are ignored.
 

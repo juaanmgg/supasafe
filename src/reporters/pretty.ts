@@ -3,7 +3,7 @@ import { createColors } from 'picocolors';
 import { messages } from '../i18n/index.js';
 import { TOOL_NAME, VERSION } from '../meta.js';
 import type { Lang, Severity } from '../types.js';
-import { SEVERITIES } from '../types.js';
+import { NOT_IN_GIT, SEVERITIES } from '../types.js';
 import type { Report } from './report.js';
 
 export interface PrettyOptions {
@@ -58,7 +58,7 @@ export function renderPretty(report: Report, opts: PrettyOptions): string {
   // Header
   const shownPath = relative(opts.cwd ?? process.cwd(), report.root) || '.';
   let header = `${c.bold(TOOL_NAME)} v${VERSION} · ${m.scanned(report.filesScanned, shownPath)}`;
-  if (report.skipped > 0) header += c.dim(` · ${m.skipped(report.skipped)}`);
+  if (report.skipped.length > 0) header += c.dim(` · ${m.skipped(report.skipped.length)}`);
   push('', header, '');
 
   // Score + summary, with what could not be verified right next to it
@@ -68,15 +68,24 @@ export function renderPretty(report: Report, opts: PrettyOptions): string {
     return report.summary[s] > 0 ? sevColor[s](label) : c.dim(label);
   }).join(c.dim(' · '));
   push(`  ${m.score} ${c.bold(scoreColor(`${report.score}/100`))}   ${summary}`);
-  if (report.coverage.length > 0) {
+  const bullet = (text: string) =>
+    wrap(text, width, '    • ').map((l, i) => (i === 0 ? l : l.replace('    • ', '      ')));
+  if (report.notices.length > 0) {
+    push('', `  ${c.yellow(`⚠ ${m.notLookedAt}`)}`);
+    for (const notice of report.notices) push(...bullet(notice.message));
+  }
+  const isPending = (note: { key: string }) => note.key === NOT_IN_GIT;
+  const pending = report.coverage.filter(isPending);
+  if (pending.length > 0) {
+    push('', `  ${c.yellow(`⚠ ${m.notInGit}`)}`);
+    for (const note of pending) push(...bullet(`${note.ruleId}  ${note.message}`));
+  }
+  const unverified = report.coverage.filter((n) => !isPending(n));
+  if (unverified.length > 0) {
     push('', `  ${c.yellow(`⚠ ${m.notVerified}`)}`);
     const shown = new Set<string>();
-    for (const note of report.coverage) {
-      push(
-        ...wrap(`${note.ruleId}  ${note.message}`, width, '    • ').map((l, i) =>
-          i === 0 ? l : l.replace('    • ', '      '),
-        ),
-      );
+    for (const note of unverified) {
+      push(...bullet(`${note.ruleId}  ${note.message}`));
       // The check is code to copy: printed line by line, never re-wrapped, and only once.
       if (note.check && !shown.has(note.check)) {
         shown.add(note.check);

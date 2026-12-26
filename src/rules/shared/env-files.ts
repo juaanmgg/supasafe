@@ -1,4 +1,10 @@
-import type { Finding, Lang, SourceFile } from '../../types.js';
+import {
+  NOT_IN_GIT,
+  type CoverageNote,
+  type Finding,
+  type Lang,
+  type SourceFile,
+} from '../../types.js';
 import { detail as d } from './prompt.js';
 
 /** .env, .env.production, ".env copy"... */
@@ -11,6 +17,18 @@ export const isEnvFile = (path: string): boolean => /^\.env\b/.test(path.split('
 export function gitDetail(file: SourceFile): { git?: 'tracked' | 'untracked' } {
   if (!isEnvFile(file.path) || file.tracked === undefined) return {};
   return { git: file.tracked ? 'tracked' : 'untracked' };
+}
+
+/**
+ * A warning for secrets in files that git does not track and .gitignore does not exclude: they are
+ * not in the repository, so they are not findings, but the next commit could publish them.
+ */
+export function notInGitNote(ruleId: string, findings: Finding[]): CoverageNote[] {
+  // Examples and secrets of this computer only (a lower severity) are not worth a warning.
+  const files = [...new Set(findings.filter((f) => !f.severity).map((f) => f.file))];
+  return files.length > 0
+    ? [{ ruleId, key: NOT_IN_GIT, details: { files: files.join(', ') } }]
+    : [];
 }
 
 type Noun = 'key' | 'secret';

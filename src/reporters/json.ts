@@ -8,7 +8,9 @@ export function renderJson(report: Report): string {
     score: report.score,
     summary: report.summary,
     filesScanned: report.filesScanned,
-    skippedFiles: report.skipped,
+    skippedFiles: report.skipped.length,
+    skipped: report.skipped,
+    notices: report.notices,
     coverage: report.coverage,
     // Flat list, one entry per location (handy for CI annotations).
     findings: report.issues.flatMap((issue) =>

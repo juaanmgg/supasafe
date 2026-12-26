@@ -50,6 +50,16 @@ export interface Finding {
   severity?: Severity;
 }
 
+/** `CoverageNote.key` for secrets in files that are not in the repository yet. */
+export const NOT_IN_GIT = 'not-in-git';
+
+/** Something that the scan did not look at, whatever the rules. */
+export interface ScanNotice {
+  key: 'unreadable' | 'too-large' | 'binary' | 'link' | 'git-failed';
+  /** Files and folders it is about. */
+  files: string[];
+}
+
 /** Something a rule could not verify (e.g. no SQL migrations to check RLS). */
 export interface CoverageNote {
   ruleId: string;

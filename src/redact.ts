@@ -73,6 +73,8 @@ export function createRedactor(rules: Rule[]) {
         ...(f.details && { details: cleanAll(f.details, line) }),
       };
     },
+    /** A path, which can only have a secret by itself. */
+    path: (path: string) => clean(path, ''),
     coverage(note: CoverageNote): CoverageNote {
       return { ...note, ...(note.details && { details: cleanAll(note.details, '') }) };
     },

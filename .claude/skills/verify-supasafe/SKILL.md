@@ -22,14 +22,14 @@ needs the npm registry: without network it fails, and that is not a problem of t
 
 ```bash
 npm run check-package            # the package built from this copy
-npm run check-package -- 0.3.2   # the version published on npm, after a release
+npm run check-package -- <x.y.z> # the version published on npm, after a release
 ```
 
 It packs or downloads supasafe, installs it in a temporary folder and checks the version, the files
 in the package, that nothing runs when it is installed, the exit codes, the three formats on the two
 example projects and that no example secret is shown in full. It also checks that supasafe does not
 modify the project or leave files behind, opens no connections and starts no program other than
-`git ls-files`. A file in `test/fixtures/` that is not in git, such as `.DS_Store`, makes it fail.
+`git ls-files`, and that what cannot be read is named. A file in `test/fixtures/` that is not in git, such as `.DS_Store`, makes it fail.
 
 ## 3. Use it for what changed
 
@@ -40,7 +40,7 @@ temporary folder with obviously fake secrets and scan it with the installed comm
 node dist/cli.js <folder>                  # what a person reads
 node dist/cli.js <folder> --format json
 node dist/cli.js <folder> --format sarif
-echo $?                                    # 0 nothing serious, 1 critical or high, 2 it could not scan
+echo $?                                    # 0 nothing serious, 1 critical or high, 2 it could not scan or found no files
 ```
 
 Always try the case that must be reported, a similar one that must not, and one that supasafe
@@ -55,10 +55,10 @@ Never use a real project of another person or a real secret.
 
 ## 5. Map
 
-| What it does                        | How to get there                            | What shows that it works                                    |
-| ----------------------------------- | ------------------------------------------- | ----------------------------------------------------------- |
-| Finds exposed keys and passwords    | `src/rules/secrets/`, `supa-001`            | `vulnerable-vite-supabase`: SECRET-001 and SUPA-001, exit 1 |
-| Finds tables without RLS            | `src/rules/supabase/supa-002`               | Same project: SUPA-002 in its migration                     |
-| Stays quiet on a correct project    | All the rules                               | `clean-vite-supabase`: 100/100, exit 0                      |
-| Masks secrets and gives a fixPrompt | `src/redact.ts`, `src/mask.ts`              | No example secret in full in any format; `Prompt to fix it` |
-| Says what it could not check        | `coverage` and `skippedFiles` in the report | A project with `types.ts` and no migrations: "Not verified" |
+| What it does                        | How to get there                       | What shows that it works                                                                           |
+| ----------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Finds exposed keys and passwords    | `src/rules/secrets/`, `supa-001`       | `vulnerable-vite-supabase`: SECRET-001 and SUPA-001, exit 1                                        |
+| Finds tables without RLS            | `src/rules/supabase/supa-002`          | Same project: SUPA-002 in its migration                                                            |
+| Stays quiet on a correct project    | All the rules                          | `clean-vite-supabase`: 100/100, exit 0                                                             |
+| Masks secrets and gives a fixPrompt | `src/redact.ts`, `src/mask.ts`         | No example secret in full in any format; `Prompt to fix it`                                        |
+| Says what it could not check        | `src/walker.ts`, `coverage`, `notices` | `test/not-looked-at.test.ts`; browser code with the Supabase SDK and no migrations: "Not verified" |
