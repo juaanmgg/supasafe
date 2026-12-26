@@ -136,7 +136,7 @@ describe('files that were skipped', () => {
 it.skipIf(process.platform === 'win32')('names a folder with a line break', async () => {
   const root = project({ 'src/a.ts': 'x', 'odd\nname/b.ts': 'x' });
   const json = JSON.parse((await cli(root, 'json')).out);
-  expect(json.notices[0].files).toEqual(['odd\nname/']);
+  expect(json.notices[0].files).toEqual(['odd\uFFFDname/']);
 });
 
 describe('UTF-16 files, as Windows PowerShell saves them', () => {
