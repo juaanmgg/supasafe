@@ -683,6 +683,8 @@ describe('SECRET-002 messages about a password', () => {
   });
 
   it.each([
+    ['a sentence with a password in it', "const adminPassword = 'Admin must use Welcome2024!';"],
+    ['the same words with no message', "const adminPassword = 'enter sandman forever';"],
     ['a phrase', "const adminPassword = 'correct horse battery staple';"],
     ['a value to be changed', "const adminPassword = 'you must change this';"],
     ['two words', "const adminPassword = 'must enter';"],
@@ -691,6 +693,21 @@ describe('SECRET-002 messages about a password', () => {
     ['a signing secret', "const jwtSecret = 'this secret must be long';"],
   ])('still reports %s', (_name, code) => {
     expect(findings({ 'src/app.ts': code })).toHaveLength(1);
+  });
+});
+
+describe('SECRET-002 sentences in configuration files', () => {
+  it.each([
+    ['.env', 'ADMIN_PASSWORD="this must be a strong password"'],
+    ['Dockerfile', 'ENV ADMIN_PASSWORD="this must be a strong password"'],
+    ['docker-compose.prod.yml', 'ADMIN_PASSWORD: "this must be a strong password"'],
+  ])('are the password: %s', (path, content) => {
+    expect(findings({ [path]: content })).toHaveLength(1);
+  });
+
+  it('are still masked when they are not reported', () => {
+    const text = "adminPassword: 'tulips must enjoy sunlight'";
+    expect(secret002.secretsIn!(text)).toEqual(['tulips must enjoy sunlight']);
   });
 });
 
@@ -705,6 +722,8 @@ describe('SECRET-002 in CI files', () => {
     '.circleci/config.yml',
     'azure-pipelines.yml',
     'bitbucket-pipelines.yml',
+    '.travis.yml',
+    '.gitlab/ci/test.yml',
   ])('a well-known value is medium: %s', (path) => {
     expect(severity(path, 'test')).toEqual(['medium']);
     expect(severity(path, 'my-super-secret')).toEqual(['medium']);
@@ -725,5 +744,6 @@ describe('SECRET-002 in CI files', () => {
     const fs = findings({ '.github/workflows/ci.yml': 'env:\n  JWT_SECRET: test' });
     const explain = secret002.text.en.explain as (f: typeof fs) => string;
     expect(explain(fs)).toContain('.github/workflows/ci.yml: in a file for automatic tests');
+    expect(secret002.text.en.fixPrompt(fs)).toContain('If the value is only a filler');
   });
 });

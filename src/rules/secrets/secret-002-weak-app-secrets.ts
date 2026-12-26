@@ -114,8 +114,8 @@ function isNotALiteral(value: string, name: string): boolean {
 
 /** Words of a validation message or a form label, in the languages most seen in these apps. */
 const MESSAGE_WORD = new RegExp(
-  String.raw`(?<!\p{L})(?:must|should|required|invalid|incorrect|wrong|cannot|can't|characters?|at least|minimum|` +
-    String.raw`too (?:short|long|weak)|(?:do(?:es)?|did) ?n[o']t match|enter|` +
+  String.raw`(?<!\p{L})(?:must|required|invalid|incorrect|wrong|cannot|can't|characters?|at least|minimum|` +
+    String.raw`too (?:short|long|weak)|(?:do(?:es)?|did) ?n[o']t match|(?:please )?enter (?:your|the|a|an)|` +
     String.raw`deben?|obligatori[ao]|inválid[ao]|incorrect[ao]|caracteres|al menos|introduce|ingresa|` +
     String.raw`devem?|obrigatóri[ao]|pelo menos|no mínimo|digite|` +
     String.raw`doit|obligatoire|caractères|muss|mindestens|zeichen)(?!\p{L})`,
@@ -131,6 +131,8 @@ function isMessage(value: string): boolean {
   return (
     words.length >= 3 &&
     MESSAGE_WORD.test(value) &&
+    // "Admin must use Welcome2024!": one of its words can be a password.
+    !words.some((w) => /\d/.test(w) && /\p{L}/u.test(w)) &&
     !/chang|replac|cambi|reempla|troca|mud[ae]|substitu/i.test(value)
   );
 }
@@ -161,6 +163,9 @@ function appliesTo(file: SourceFile): boolean {
   if (NOT_APP_CODE.some((re) => re.test(p)) || DOTENV_TEMPLATE.test(p)) return false;
   return CODE.test(p) || CONFIG.test(p) || DOTENV.test(p) || DOCKERFILE.test(p) || DOCS.test(p);
 }
+
+/** Files that can have texts for people. In a .env or a Dockerfile, a sentence is the password. */
+const MESSAGES = /\.(?:[cm]?[jt]sx?|vue|svelte|py|rb|php|json)$/;
 
 /** Files where values can be unquoted (KEY=value, key: value). */
 const isUnquotedConfig = (p: string) =>
@@ -225,7 +230,6 @@ function matchesOnLine(line: string, unquoted: boolean): Match[] {
     kind = secretKind(name),
   ) => {
     if (!kind || isNotALiteral(value, name)) return;
-    if (kind === 'password' && !fallback && isMessage(value)) return;
     // Every pattern ends with the value (plus a closing quote or brace), so search from the end.
     const valueIndex = m.index! + m[0].lastIndexOf(value);
     out.push({ name, value, kind, column: m.index! + 1, valueIndex, fallback });
@@ -281,11 +285,11 @@ export function isLocalComposeFile(path: string): boolean {
 }
 
 /**
- * Continuous integration files: GitHub Actions, GitLab, CircleCI, Azure, Bitbucket. The build and
+ * Continuous integration files: GitHub Actions, GitLab, CircleCI, Travis... The build and
  * the tests need some value for each variable, and a known one is what people write.
  */
 export const isCiFile = (path: string): boolean =>
-  /(?:^|\/)(?:\.github\/workflows\/[^/]+|\.circleci\/config|\.gitlab-ci|azure-pipelines|bitbucket-pipelines)\.ya?ml$/i.test(
+  /(?:^|\/)(?:\.github\/workflows\/[^/]+|\.circleci\/config|\.gitlab-ci|\.gitlab\/ci\/[^/]+|\.travis|\.drone|azure-pipelines|bitbucket-pipelines)\.ya?ml$/i.test(
     path,
   );
 
@@ -432,6 +436,9 @@ function check(file: SourceFile, allFiles: SourceFile[]): Finding[] {
       // In tests and docs, obvious placeholders ("your-secret-here") are just instructions.
       if (example && PLACEHOLDER.test(m.value)) continue;
       if (m.fallback && isGuardedByStop(file, m.name)) continue;
+      if (m.kind === 'password' && !m.fallback && MESSAGES.test(file.path) && isMessage(m.value)) {
+        continue;
+      }
       const s = strength(m.value);
       let severity = severityOf(file.path, m.value, s, local);
       // A password typed into a local script next to a real email is probably a real account's.
@@ -492,7 +499,10 @@ const composeFiles = (fs: Finding[]) => [
 
 const CI_NOTE =
   'in a file for automatic tests and builds, a value like this is usually only a filler. If this ' +
-  'file also publishes your app with it, anyone can forge sessions.';
+  'file also publishes your app with it, anyone can log in as any user.';
+
+const ciFillers = (fs: Finding[]) =>
+  fs.filter((f) => isCiFile(f.file) && d(f, 'strength') === 'weak');
 
 function withCiNote(explain: string, fs: Finding[]): string {
   const files = [
@@ -544,6 +554,14 @@ function fixPromptEn(fs: Finding[]): string {
     'If the app is already published, remind me to set a NEW random value in production ' +
       '(rotate it), because the old one must be considered public. Explain that this logs everyone out.',
   );
+  const ci = ciFillers(fs);
+  if (ci.length > 0) {
+    steps.push(
+      `These are in files for automatic tests and builds:\n${bullets(ci.map(at))}\n` +
+        'If the value is only a filler for the tests, leave it and tell me so. If the file also ' +
+        'publishes the app, read the value from the secrets of that service.',
+    );
+  }
   if (hasPassword(fs)) {
     steps.push(
       'Remove any default admin password: create the admin user from an environment variable or a ' +
