@@ -6,6 +6,8 @@ All notable changes to supasafe are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
 ### Changed
 
 - **SUPA-002** no longer stays quiet when your migrations create tables without RLS and it finds no
@@ -39,7 +41,6 @@ All notable changes to supasafe are documented here. The format follows
 - Files saved as UTF-16, as Windows PowerShell does with `echo ... > .env`, are read. Before, they
   were skipped as binary.
 - A file or folder without permission no longer stops the whole scan: the rest is checked.
-
 - **SUPA-002** also recognizes the older `@supabase/auth-helpers-*` packages, and tables created
   inside a `do $$ ... $$` block. An escape string (`E'Don\'t'`) or a nested comment no longer hides
   the tables that come after it.
@@ -178,7 +179,8 @@ Never published (developed as `vibescan`).
 - Pretty and JSON reports in English and Spanish (`--lang es`), a 0–100 score, a ready-to-paste
   fix prompt per rule, secrets always masked, and exit code 1 on critical or high findings.
 
-[Unreleased]: https://github.com/juaanmgg/supasafe/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/juaanmgg/supasafe/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/juaanmgg/supasafe/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/juaanmgg/supasafe/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/juaanmgg/supasafe/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/juaanmgg/supasafe/compare/v0.2.0...v0.3.0

@@ -11,7 +11,7 @@ npx supasafe
 Real output on a small vulnerable Vite + Supabase app (shortened where marked `[…]`):
 
 ```
-supasafe v0.3.2 · 13 files scanned in my-app
+supasafe v0.4.0 · 13 files scanned in my-app
 
   Score 25/100   4 critical · 1 high · 0 medium · 0 low
 
@@ -93,7 +93,7 @@ fonts, compiled files and lockfiles are only counted (`skipped` in the JSON list
 
 ## Measured on real apps
 
-supasafe 0.3.0 was run on two corpora of real apps. They were only read, never installed or
+supasafe 0.4.0 was run on two corpora of real apps. They were only read, never installed or
 run, no key was ever tested against a service, and apps are identified only by a hash.
 
 - **Lovable + Supabase:** 297 public GitHub repositories created with Lovable that use
@@ -104,9 +104,9 @@ run, no key was ever tested against a service, and apps are identified only by a
 
 | Rule       | Lovable + Supabase (297 apps) | Vibe-coded apps (500 apps) | Findings that were real, in a reviewed sample |
 | ---------- | ----------------------------- | -------------------------- | --------------------------------------------- |
-| SECRET-001 | 2 apps (0.7%)                 | 0 apps (0%)                | 6/7 (3 different keys)¹                       |
-| SECRET-002 | 15 apps (5.1%)                | 301 apps (60.2%)           | 20/20 (95% CI 83.2%–100%)²                    |
-| SECRET-003 | 7 apps (2.4%)                 | 0 apps (0%)                | 9/9 (2 different passwords)³                  |
+| SECRET-001 | 3 apps (1.0%)                 | 0 apps (0%)                | 8/8 (some repeat the same key)                |
+| SECRET-002 | 15 apps (5.1%)                | 301 apps (60.2%)           | 20/20 in each corpus (95% CI 83.2%–100%)      |
+| SECRET-003 | 7 apps (2.4%)                 | 0 apps (0%)                | 9/9 (2 different passwords)²                  |
 | SECRET-004 | 2 apps (0.7%)                 | 0 apps (0%)                | 4/4 (2 different keys)                        |
 | SUPA-001   | 19 apps (6.4%)                | n/a (no Supabase apps)     | 16/16 different keys (95% CI 79.4%–100%)      |
 | SUPA-002   | 26 apps (8.8%)                | n/a (no Supabase apps)     | 18/20 (95% CI 68.3%–98.8%)¹                   |
@@ -116,19 +116,18 @@ run, no key was ever tested against a service, and apps are identified only by a
 findings (tests, docs, localhost) are left out.
 
 **How the samples were reviewed:** an AI assistant (Claude) read each finding in its code, between
-2026-11-28 and 2026-12-10. It was not an independent audit. Each review used the version of the rule
+2026-11-28 and 2026-12-31. It was not an independent audit. Each review used the version of the rule
 at that moment, and no key was tried, so "real" means that the code shows the problem. For SUPA-002
 it means that nothing in the repository turns RLS on: it may still be on in the Supabase dashboard.
 The intervals are exact 95% binomial (Clopper-Pearson) intervals. Samples are small and some
 findings come from the same app, so the real uncertainty is larger.
 
-¹ The three mistakes (two in SUPA-002, one in SECRET-001) are fixed in 0.3.0. The figures are from
-before the fix.
+¹ Both mistakes are in the same app and are not fixed yet: its migrations turn RLS off for a table,
+but also take away every permission of the public roles, so nobody can read it from the browser.
 
-² Random sample from the vibe-coded apps only.
-
-³ Critical and medium findings of a random sample of 20. The other 11 were low (localhost) and
-also correct.
+² Critical and medium findings of a random sample of 20, reviewed for 0.3.0. The other 11 were low
+(localhost) and also correct. 0.4.0 adds two low findings, both mistakes: made-up localhost
+addresses inside a test.
 
 ## How it compares
 

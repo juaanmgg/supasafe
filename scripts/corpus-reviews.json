@@ -3,10 +3,10 @@
   "reviews": [
     {
       "ruleId": "SECRET-002",
-      "reviewed": 20,
-      "truePositives": 20,
-      "date": "2026-11-28",
-      "sample": "20 random findings of SECRET-002 (seed 42) from the 500-app sample of harisec/vibe-coded-web-apps"
+      "reviewed": 40,
+      "truePositives": 40,
+      "date": "2026-12-31",
+      "sample": "20 random critical and high findings from each corpus (seed 61), with the rules of 0.4.0; reviewed by Claude"
     },
     {
       "ruleId": "SUPA-001",
@@ -26,15 +26,15 @@
       "ruleId": "SUPA-002",
       "reviewed": 20,
       "truePositives": 18,
-      "date": "2026-12-10",
-      "sample": "20 random findings (seed 52), all high, from the Lovable + Supabase corpus (297 apps); reviewed by Claude before 0.3.0, which fixes both false positives"
+      "date": "2026-12-31",
+      "sample": "20 random high findings (seed 61) from the Lovable + Supabase corpus (297 apps), with the rules of 0.4.0; both false positives are in one app and not fixed yet; reviewed by Claude"
     },
     {
       "ruleId": "SECRET-001",
-      "reviewed": 7,
-      "truePositives": 6,
-      "date": "2026-12-10",
-      "sample": "all 7 critical findings (3 distinct keys) in the Lovable + Supabase corpus (297 apps); reviewed by Claude before 0.3.0, which fixes the false positive"
+      "reviewed": 8,
+      "truePositives": 8,
+      "date": "2026-12-31",
+      "sample": "all 8 critical findings in the Lovable + Supabase corpus (297 apps) with the rules of 0.4.0: 6 reviewed on 2026-12-10 and 2 new ones; reviewed by Claude"
     },
     {
       "ruleId": "SECRET-004",
